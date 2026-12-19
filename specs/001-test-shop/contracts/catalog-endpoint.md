@@ -38,7 +38,9 @@ Added by spec 004: `enabled` (the item's status in the shop), `url` (absolute st
 `image_urls` (absolute; the main photo first, then the additional photos in their sort order), `category_slugs` (slugs
 of all the product's enabled categories, ordered by category id) and `attribute_list` (the characteristics in the
 storefront's order: attribute group, attribute sort order, name). `category_id`, `category_slug` and `attributes` stay
-for the loader.
+for the loader. Since spec 004, `attributes` and `attribute_list` hold the same characteristics: an attribute without a
+name, or a product without a value for it, in the shop's language is left out of both, as the storefront leaves it out.
+Everything the API writes has both, so this only concerns attributes edited in the shop's admin area.
 
 `parent_id` and `parent_slug` are `null` for top-level categories.
 

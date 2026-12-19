@@ -22,7 +22,8 @@ internal sealed class ConnectorOptions
 
     /// <summary>
     /// The shop's address and read-only key. The connector never receives the loader's full key (research R13).
-    /// Short timeout and one retry, so a hanging shop becomes shop-unavailable well within 15 seconds (research R8).
+    /// Short timeout, one retry and a short Retry-After limit, so a hanging or overloaded shop becomes shop-unavailable well
+    /// within 15 seconds (research R8): at most 5 s + 2 s pause + 5 s for a read.
     /// </summary>
     public ShopConnection Shop { get; }
 
@@ -57,7 +58,7 @@ internal sealed class ConnectorOptions
 
         try
         {
-            return new ShopConnection(shopUrl, key) { RequestTimeout = TimeSpan.FromSeconds(5), MaxRetries = 1 };
+            return new ShopConnection(shopUrl, key) { RequestTimeout = TimeSpan.FromSeconds(5), MaxRetries = 1, MaxRetryAfter = TimeSpan.FromSeconds(2) };
         }
         catch (ArgumentException e)
         {

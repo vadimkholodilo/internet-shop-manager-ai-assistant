@@ -20,11 +20,19 @@ public sealed record ConnectorPage(IReadOnlyList<ConnectorProduct> Items, int Pa
 public sealed record ConnectorHealth(string Status, string Shop);
 
 /// <summary>The status of a connector call and either its value or the problem document.</summary>
-public sealed record ConnectorResult<T>(HttpStatusCode Status, T? Value, JsonNode? Problem, string Body);
+public sealed record ConnectorResult<T>(HttpStatusCode Status, T? Value, JsonNode? Problem, string Body)
+{
+    /// <summary>The problem document's type, or null.</summary>
+    public string? ProblemType => (Problem as JsonObject)?["type"]?.GetValue<string>();
+
+    /// <summary>The SKU a product-not-found problem names, or null.</summary>
+    public string? ProblemSku => (Problem as JsonObject)?["sku"]?.GetValue<string>();
+}
 
 /// <summary>
-/// The connector, started in memory against the test shop with the shop's read-only key, so every connector test also
-/// proves that reads work with that key. The only place that knows the connector's paths and JSON names.
+/// The connector, started on Kestrel against the test shop with the shop's read-only key, so every connector test also
+/// proves that reads work with that key. Kestrel, not the in-memory server: it passes on the raw request target, from which
+/// the connector decodes a SKU. The only place that knows the connector's paths and JSON names.
 /// </summary>
 public sealed class Connector : IDisposable
 {
@@ -41,6 +49,7 @@ public sealed class Connector : IDisposable
             ["SHOP_READ_API_KEY"] = shopReadApiKey,
             ["CONNECTOR_API_KEY"] = Key,
         });
+        app.UseKestrel(0);
         http = app.CreateClient();
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Key);
     }

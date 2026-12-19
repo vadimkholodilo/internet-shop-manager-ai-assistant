@@ -29,8 +29,8 @@ public sealed class ProductReadTests(ShopStack shop) : ShopTest(shop)
         {
             var read = await Connector.GetProductAsync(sku);
             Assert.Equal(HttpStatusCode.NotFound, read.Status);
-            Assert.EndsWith("product-not-found.md", read.Problem!["type"]!.GetValue<string>());
-            Assert.Equal(sku, read.Problem["sku"]!.GetValue<string>());
+            Assert.EndsWith("product-not-found.md", read.ProblemType);
+            Assert.Equal(sku, read.ProblemSku);
         }
     }
 
@@ -39,6 +39,7 @@ public sealed class ProductReadTests(ShopStack shop) : ShopTest(shop)
     [InlineData("Т-КИР-", "in Cyrillic")]
     [InlineData("T+#&?-", "with URL characters")]
     [InlineData("T/SLASH-", "with a slash")]
+    [InlineData("T%2F%41-", "that looks escaped")]
     public async Task ASkuWithCharactersSpecialInAddressesReadsCorrectly(string prefix, string because)
     {
         var sku = prefix + Guid.NewGuid().ToString("N")[..6].ToUpperInvariant();

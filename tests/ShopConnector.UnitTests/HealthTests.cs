@@ -15,6 +15,6 @@ public sealed class HealthTests : UnitTest
 
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"took {clock.Elapsed}");
         Assert.Equal(HttpStatusCode.OK, response.Status);
-        Assert.Equal(("degraded", "unavailable"), (response.Body!["status"]!.GetValue<string>(), response.Body["shop"]!.GetValue<string>()));
+        Assert.Equal(("degraded", "unavailable"), response.Health);
     }
 }

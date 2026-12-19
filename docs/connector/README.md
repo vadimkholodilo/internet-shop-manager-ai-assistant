@@ -47,7 +47,9 @@ A missing or invalid setting stops start-up with a message naming it.
 
 Prices are exact decimal strings with a currency (`{"amount": "4990.00", "currency": "RUB"}`). Missing optional data is an
 empty string or an empty list, never a missing field. Only products and categories on sale are visible: a disabled
-product is not listed and reads as `product-not-found`; an out-of-stock product (quantity 0) is still listed.
+product is not listed and reads as `product-not-found`; an out-of-stock product (quantity 0) is still listed. A category
+the shop has no slug for (no SEO keyword) is left out, with a warning in the connector's log; its subcategories show as
+top-level until a manager sets one.
 
 ### Freshness
 

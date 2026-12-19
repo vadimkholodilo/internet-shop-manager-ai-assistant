@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using ShopClient;
@@ -57,12 +58,34 @@ internal static class CatalogEndpoints
     }
 
     private static async Task<Results<Ok<Product>, ProblemHttpResult>> GetProductAsync(
-        ICatalogReadingClient shop, string sku, CancellationToken cancellationToken)
+        ICatalogReadingClient shop, HttpContext context, string sku, CancellationToken cancellationToken)
     {
-        // The server decodes every escape in the path except %2F, so a SKU with "/" arrives with it still encoded.
-        sku = sku.Replace("%2F", "/", StringComparison.OrdinalIgnoreCase);
+        sku = SkuAsSent(context, sku);
+
+        // No product has a blank SKU; the shop is not asked.
+        if (string.IsNullOrWhiteSpace(sku))
+        {
+            return Problems.ProductNotFound(sku);
+        }
 
         var product = await shop.GetProductAsync(sku, cancellationToken);
         return product is null ? Problems.ProductNotFound(sku) : TypedResults.Ok(product.ToContract());
+    }
+
+    /// <summary>
+    /// The SKU decoded once from the path as the consumer sent it. The route value cannot be used as is: the server
+    /// decodes every escape except %2F, so "A%2FB" there may be the SKU "A/B" or the SKU "A%2FB" (sent as A%252FB).
+    /// </summary>
+    private static string SkuAsSent(HttpContext context, string routeValue)
+    {
+        var target = context.Features.Get<IHttpRequestFeature>()?.RawTarget;
+        if (string.IsNullOrEmpty(target))
+        {
+            return routeValue.Replace("%2F", "/", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // The SKU is the last segment; a "/" inside it is still %2F here.
+        var path = target.Split('?', 2)[0].TrimEnd('/');
+        return Uri.UnescapeDataString(path[(path.LastIndexOf('/') + 1)..]);
     }
 }

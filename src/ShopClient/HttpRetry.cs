@@ -10,9 +10,6 @@ internal static class HttpRetry
 {
     private static readonly TimeSpan MaxDelay = TimeSpan.FromSeconds(10);
 
-    /// <summary>The longest wait a shop may ask for with Retry-After; asking for more ends the retrying.</summary>
-    private static readonly TimeSpan MaxRetryAfter = TimeSpan.FromSeconds(60);
-
     /// <summary>
     /// Returns the last response, which may still carry a temporary status once the retries are used up, with the number of
     /// attempts made. Throws <see cref="ShopUnavailableException"/> when the last attempt got no answer at all.
@@ -58,9 +55,9 @@ internal static class HttpRetry
             }
 
             var requested = RetryAfter(response);
-            if (response is not null && requested > MaxRetryAfter)
+            if (response is not null && requested > connection.MaxRetryAfter)
             {
-                // The shop asks for a pause longer than a load should sit through: stop here with what it said.
+                // The shop asks for a pause longer than the caller will sit through: stop here with what it said.
                 return (response, attempt);
             }
 

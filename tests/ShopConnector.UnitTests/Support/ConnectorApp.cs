@@ -9,7 +9,35 @@ using Microsoft.Extensions.DependencyInjection;
 namespace ShopConnector.UnitTests;
 
 /// <summary>What the connector answered: status, headers and the parsed JSON body (null when empty or not JSON).</summary>
-public sealed record ConnectorResponse(HttpStatusCode Status, JsonNode? Body, HttpResponseHeaders Headers, string? ContentType, string Text);
+public sealed record ConnectorResponse(HttpStatusCode Status, JsonNode? Body, HttpResponseHeaders Headers, string? ContentType, string Text)
+{
+    // The contract's JSON names, for the tests to read through.
+
+    /// <summary>The problem document's type, or null.</summary>
+    public string? ProblemType => Field("type");
+
+    public int? ProblemStatus => Object?["status"]?.GetValue<int>();
+
+    public string? ProblemTitle => Field("title");
+
+    public string? ProblemInstance => Field("instance");
+
+    /// <summary>The id that is also on the request's log lines.</summary>
+    public string? TraceId => Field("traceId");
+
+    /// <summary>The parameters a validation problem names, in order.</summary>
+    public IReadOnlyList<string> InvalidParameters => [.. (Object?["errors"]?.AsObject() ?? []).Select(e => e.Key).Order()];
+
+    /// <summary>Whether the body carries catalog data (a product list or a product), as opposed to only a problem.</summary>
+    public bool HasCatalogData => Object?["items"] is not null || Object?["sku"] is not null;
+
+    /// <summary>The health document's connector status and shop status.</summary>
+    public (string? Status, string? Shop) Health => (Field("status"), Field("shop"));
+
+    private JsonObject? Object => Body as JsonObject;
+
+    private string? Field(string name) => Object?[name]?.GetValue<string>();
+}
 
 /// <summary>
 /// The connector started in memory with the given settings. This is the only place, with <see cref="UnitTest"/>, that

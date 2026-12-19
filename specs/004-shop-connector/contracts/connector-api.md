@@ -28,7 +28,8 @@ No key. Always `200` while the connector runs.
 
 ### `GET /v1/categories`
 
-All enabled categories, one response, no paging.
+All enabled categories, one response, no paging. A category without a slug in the shop (no SEO keyword, made in the
+admin area) is left out with a warning in the connector's log; its subcategories are listed with `"parent": null`.
 
 ```json
 {

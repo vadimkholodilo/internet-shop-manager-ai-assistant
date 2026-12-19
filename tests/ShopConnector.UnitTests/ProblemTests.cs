@@ -23,13 +23,13 @@ public sealed class ProblemTests : UnitTest
 
         Assert.Equal(status, response.Status);
         Assert.Equal("application/problem+json", response.ContentType);
-        var problem = response.Body!;
-        Assert.Equal((int)status, problem["status"]!.GetValue<int>());
-        Assert.False(string.IsNullOrEmpty(problem["title"]?.GetValue<string>()));
-        Assert.Equal(path.Split('?')[0], problem["instance"]!.GetValue<string>());
+        Assert.Equal((int)status, response.ProblemStatus);
+        Assert.False(string.IsNullOrEmpty(response.ProblemTitle));
+        Assert.Equal(path.Split('?')[0], response.ProblemInstance);
         // The same id is on the request's log lines; that side is checked by hand (quickstart step 11, research R12).
-        Assert.False(string.IsNullOrEmpty(problem["traceId"]?.GetValue<string>()));
-        Assert.True(File.Exists(PageOf(problem["type"]!.GetValue<string>())), problem["type"]!.GetValue<string>());
+        Assert.False(string.IsNullOrEmpty(response.TraceId));
+        Assert.NotNull(response.ProblemType);
+        Assert.True(File.Exists(PageOf(response.ProblemType)), response.ProblemType);
     }
 
     [Fact]
@@ -46,7 +46,7 @@ public sealed class ProblemTests : UnitTest
 
         Assert.Equal(HttpStatusCode.InternalServerError, response.Status);
         Assert.Equal("application/problem+json", response.ContentType);
-        Assert.Null(response.Body!["type"]);
+        Assert.Null(response.ProblemType);
         Assert.DoesNotContain(BrokenClient.Secret, response.Text);
         Assert.DoesNotContain(nameof(BrokenClient), response.Text);
     }

@@ -89,6 +89,22 @@ public sealed class ShopClientTests(ShopStack shop) : ShopTest(shop)
     }
 
     [Fact]
+    public async Task ACategoryWithoutASlugIsLeftOutWithAWarningAndItsSubcategoryBecomesTopLevel()
+    {
+        var parent = await Api.UpsertCategoryAsync(NewSlug(), "Без ключевого слова " + NewSlug());
+        var child = await Api.UpsertCategoryAsync(NewSlug(), "Дочерняя", parent.Slug);
+        await RemoveTopLevelCategoryKeywordAsync(parent.Slug);
+        var logger = new RecordingLogger();
+        using var client = NewReadingClient(logger);
+
+        var categories = await client.ListCategoriesAsync();
+
+        Assert.DoesNotContain(categories, category => category.Name == parent.Name || category.Slug == "");
+        Assert.Contains(new CategoryView(child.Slug, "Дочерняя", null), categories);
+        Assert.Contains(logger.Entries, entry => entry.Level == Microsoft.Extensions.Logging.LogLevel.Warning && entry.Message.Contains(parent.Name));
+    }
+
+    [Fact]
     public async Task UnknownAndDisabledProductsReadAsNull()
     {
         var disabled = await NewProductAsync();

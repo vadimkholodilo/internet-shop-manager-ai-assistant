@@ -136,6 +136,28 @@ public sealed class OpenCartClientTests : UnitTest
         await Assert.ThrowsAsync<ShopUnavailableException>(() => client.ListCategoriesAsync());
     }
 
+    // Only the extension's own "not found" means the product does not exist; any other 404 is a shop that was not reached.
+    [Theory(Timeout = 15_000)]
+    [InlineData("text/html", "<html>Not Found</html>")]
+    [InlineData("application/json", "{\"error\":\"Unknown route\"}")]
+    [InlineData("application/json", "")]
+    public async Task A404ThatIsNotTheExtensionsNotFoundIsAnUnavailableShop(string contentType, string body)
+    {
+        using var shop = new ScriptedShop(Response(404, body, contentType));
+        using var client = new OpenCartClient(Quick(shop));
+
+        await Assert.ThrowsAsync<ShopUnavailableException>(() => client.GetProductAsync("sku"));
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task TheExtensionsNotFoundIsNoProduct()
+    {
+        using var shop = new ScriptedShop(Response(404, "{\"error\":\"Product not found\"}"));
+        using var client = new OpenCartClient(Quick(shop));
+
+        Assert.Null(await client.GetProductAsync("sku"));
+    }
+
     [Fact(Timeout = 15_000)]
     public async Task TemporaryFailuresAreRetriedUntilTheShopAnswers()
     {
@@ -264,6 +286,19 @@ public sealed class OpenCartClientTests : UnitTest
         var error = await Assert.ThrowsAsync<ShopUnavailableException>(() => client.UpsertCategoryAsync(Category));
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, error.StatusCode);
+        Assert.Equal(1, shop.Requests);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task ARetryAfterBeyondTheConnectionsLimitEndsTheRetryingAtOnce()
+    {
+        using var shop = new ScriptedShop(Response(503, headers: "Retry-After: 5\r\n"));
+        using var client = new OpenCartClient(Quick(shop) with { MaxRetryAfter = TimeSpan.FromSeconds(1) });
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        await Assert.ThrowsAsync<ShopUnavailableException>(() => client.GetProductAsync("sku"));
+
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), $"took {clock.Elapsed}");
         Assert.Equal(1, shop.Requests);
     }
 

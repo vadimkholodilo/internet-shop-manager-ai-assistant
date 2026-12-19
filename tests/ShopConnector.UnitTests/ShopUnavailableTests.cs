@@ -20,9 +20,8 @@ public sealed class ShopUnavailableTests : UnitTest
 
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(15), $"took {clock.Elapsed}");
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.Status);
-        Assert.EndsWith("shop-unavailable.md", response.Body!["type"]!.GetValue<string>());
+        Assert.EndsWith("shop-unavailable.md", response.ProblemType);
         Assert.Equal(TimeSpan.FromSeconds(5), response.Headers.RetryAfter?.Delta);
-        Assert.Null(response.Body["items"]);
-        Assert.Null(response.Body["sku"]);
+        Assert.False(response.HasCatalogData);
     }
 }

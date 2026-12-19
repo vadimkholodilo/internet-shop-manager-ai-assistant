@@ -34,7 +34,7 @@ public sealed class ShopStack : IAsyncLifetime
     /// <summary>The catalog API with the test shop's key.</summary>
     public CatalogApi Api { get; private set; } = null!;
 
-    /// <summary>The connector, in memory, reading this shop with the read-only key.</summary>
+    /// <summary>The connector, on Kestrel, reading this shop with the read-only key.</summary>
     public Connector Connector { get; private set; } = null!;
 
     public Storefront Storefront { get; private set; } = null!;

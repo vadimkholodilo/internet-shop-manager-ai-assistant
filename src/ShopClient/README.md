@@ -28,7 +28,8 @@ await client.WaitUntilReadyAsync(TimeSpan.FromSeconds(60));
 var result = await client.UpsertCategoryAsync(new CatalogCategory("phones", "Телефоны", null));
 ```
 
-Reading works the same way through `ShopClientFactory.CreateCatalogReadingClient`.
+Reading works the same way through `ShopClientFactory.CreateCatalogReadingClient`. Each factory method takes an optional
+`ILogger`, which gets warnings about shop data a client leaves out, such as a category without a slug.
 
 Callers never name a client class; they pick a `ShopType` (the loader reads it from `--shop`, the connector from
 `SHOP_TYPE`; default `opencart`).
@@ -60,7 +61,7 @@ takes to answer each attempt.
 
 Requests that fail in a way that may be temporary (lost connection, timeout of one attempt, HTTP 408, 423, 429, 500, 502, 503, 504)
 are repeated up to `ShopConnection.MaxRetries` times (default 3; 0 turns retries off). The wait starts at
-`ShopConnection.RetryDelay` (default 0.5 s), doubles each time with jitter, is capped at 10 s, and honors `Retry-After` exactly up to 60 s (a longer request ends the retrying).
+`ShopConnection.RetryDelay` (default 0.5 s), doubles each time with jitter, is capped at 10 s, and honors `Retry-After` exactly up to `ShopConnection.MaxRetryAfter` (default 60 s; a longer request ends the retrying).
 A rejected record (400, 404, 409, 415), a rejected API key (401), an unknown host, a TLS failure and cancellation are never retried. When the attempts are
 used up you get the same exception as without retries, with the number of attempts in its message.
 

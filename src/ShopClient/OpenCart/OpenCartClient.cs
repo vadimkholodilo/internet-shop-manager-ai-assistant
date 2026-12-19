@@ -4,6 +4,8 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 
 namespace ShopClient.OpenCart;
@@ -12,18 +14,20 @@ namespace ShopClient.OpenCart;
 /// The only class that knows about OpenCart. It talks to the catalog API extension
 /// (specs/001-test-shop/contracts/catalog-endpoint.md) and never to the shop's database.
 /// </summary>
-internal sealed class OpenCartClient : ICatalogLoadingClient, ICatalogReadingClient
+internal sealed partial class OpenCartClient : ICatalogLoadingClient, ICatalogReadingClient
 {
     private static readonly TimeSpan PauseBetweenReadinessChecks = TimeSpan.FromSeconds(3);
 
     private readonly HttpClient http;
     private readonly ShopConnection connection;
+    private readonly ILogger logger;
 
-    public OpenCartClient(ShopConnection connection)
+    public OpenCartClient(ShopConnection connection, ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(connection);
 
         this.connection = connection;
+        this.logger = logger ?? NullLogger.Instance;
         http = new HttpClient
         {
             BaseAddress = new Uri(connection.Url.ToString().TrimEnd('/') + "/"),
@@ -146,7 +150,17 @@ internal sealed class OpenCartClient : ICatalogLoadingClient, ICatalogReadingCli
                 ?? throw Unexpected("an empty category list");
             var items = list.Items ?? [];
             seen += items.Count;
-            categories.AddRange(items.Where(item => item.Enabled).Select(ToView));
+            foreach (var item in items.Where(item => item.Enabled))
+            {
+                // The slug is the category's key for readers; without one (no SEO keyword, set in the admin area) there is
+                // nothing to name it by. Its subcategories stay, as top-level ones: the shop also sends no parent slug.
+                if (string.IsNullOrEmpty(item.Slug))
+                {
+                    LogCategoryWithoutSlug(logger, item.Name);
+                    continue;
+                }
+                categories.Add(ToView(item));
+            }
             if (items.Count == 0 || seen >= list.Total)
             {
                 return categories;
@@ -169,7 +183,7 @@ internal sealed class OpenCartClient : ICatalogLoadingClient, ICatalogReadingCli
         ArgumentException.ThrowIfNullOrWhiteSpace(sku);
 
         var product = await GetJsonAsync($"catalog-api/products/{Uri.EscapeDataString(sku)}",
-            OpenCartJsonContext.Default.ProductResponse, cancellationToken, notFoundIsNull: true);
+            OpenCartJsonContext.Default.ProductResponse, cancellationToken, notFoundError: "Product not found");
 
         // A disabled product is not on sale: to a reader it does not exist.
         return product is { Enabled: true } ? ToView(product) : null;
@@ -179,13 +193,18 @@ internal sealed class OpenCartClient : ICatalogLoadingClient, ICatalogReadingCli
     /// A read with the library's retries. Any failure is <see cref="ShopUnavailableException"/>: a reader cannot do
     /// anything about one record, and must never take a failed read for an answer.
     /// </summary>
+    /// <param name="notFoundError">
+    /// The extension's error text for a missing item: a 404 carrying exactly it is null. Any other 404 (a wrong shop address,
+    /// a proxy, a web server that refused the path) is a failed read, never "does not exist".
+    /// </param>
     private async Task<T?> GetJsonAsync<T>(
         string path, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> typeInfo, CancellationToken cancellationToken,
-        bool notFoundIsNull = false) where T : class
+        string? notFoundError = null) where T : class
     {
         var (response, attempts) = await HttpRetry.SendAsync(http, connection, () => new HttpRequestMessage(HttpMethod.Get, path), cancellationToken);
         using var _ = response;
-        if (notFoundIsNull && response.StatusCode == HttpStatusCode.NotFound)
+        if (notFoundError is not null && response.StatusCode == HttpStatusCode.NotFound
+            && await ErrorTextAsync(response, cancellationToken) == notFoundError)
         {
             return null;
         }
@@ -211,8 +230,12 @@ internal sealed class OpenCartClient : ICatalogLoadingClient, ICatalogReadingCli
 
     private static ShopUnavailableException Unexpected(string what) => new($"The shop answered a catalog read with {what}.");
 
+    [LoggerMessage(Level = LogLevel.Warning,
+        Message = "The shop's category \"{CategoryName}\" has no SEO keyword in the shop's language, so readers do not see it until a manager sets one.")]
+    private static partial void LogCategoryWithoutSlug(ILogger logger, string? categoryName);
+
     private static CategoryView ToView(CategoryResponse category) =>
-        new(category.Slug ?? "", category.Name ?? "", string.IsNullOrEmpty(category.ParentSlug) ? null : category.ParentSlug);
+        new(category.Slug!, category.Name ?? "", string.IsNullOrEmpty(category.ParentSlug) ? null : category.ParentSlug);
 
     private static ProductView ToView(ProductResponse product) => new(
         product.Sku ?? "",
@@ -275,20 +298,26 @@ internal sealed class OpenCartClient : ICatalogLoadingClient, ICatalogReadingCli
         }
 
         var message = $"HTTP {(int)response.StatusCode}";
-        try
+        var error = await ErrorTextAsync(response, cancellationToken);
+        if (!string.IsNullOrEmpty(error))
         {
-            var error = await response.Content.ReadFromJsonAsync(OpenCartJsonContext.Default.ErrorResponse, cancellationToken);
-            if (!string.IsNullOrEmpty(error?.Error))
-            {
-                message += $": {Truncate(error.Error)}";
-            }
-        }
-        catch (Exception e) when (e is JsonException or NotSupportedException)
-        {
-            // Not a JSON error body; the status code is enough.
+            message += $": {Truncate(error)}";
         }
 
         throw new CatalogException(message + HttpRetry.Attempts(attempts), response.StatusCode);
+    }
+
+    /// <summary>The extension's <c>{"error": "..."}</c> text, or null when the body is not such a document.</summary>
+    private static async Task<string?> ErrorTextAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return (await response.Content.ReadFromJsonAsync(OpenCartJsonContext.Default.ErrorResponse, cancellationToken))?.Error;
+        }
+        catch (Exception e) when (e is JsonException or NotSupportedException)
+        {
+            return null;
+        }
     }
 
     private static ShopUnavailableException RejectedKey(HttpResponseMessage response) =>

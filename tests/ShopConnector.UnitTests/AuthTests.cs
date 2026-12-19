@@ -14,7 +14,7 @@ public sealed class AuthTests : UnitTest
             var response = await Connector.GetAsync(path, key, scheme);
 
             Assert.Equal(HttpStatusCode.Unauthorized, response.Status);
-            Assert.EndsWith("unauthorized.md", response.Body!["type"]!.GetValue<string>());
+            Assert.EndsWith("unauthorized.md", response.ProblemType);
             Assert.Equal("Bearer", Assert.Single(response.Headers.WwwAuthenticate).Scheme);
         }
     }

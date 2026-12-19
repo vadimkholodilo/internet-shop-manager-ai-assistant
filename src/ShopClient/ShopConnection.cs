@@ -78,10 +78,25 @@ public sealed record ShopConnection
         }
     } = TimeSpan.FromMilliseconds(500);
 
+    /// <summary>
+    /// The longest pause a shop may ask for with Retry-After before a retry; asking for more ends the retrying with the
+    /// shop's answer. Lower it when a caller has a time budget, since a requested pause is honored exactly.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public TimeSpan MaxRetryAfter
+    {
+        get;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, TimeSpan.Zero);
+            field = value;
+        }
+    } = TimeSpan.FromSeconds(60);
+
     // The generated ToString would print every property, including the key.
     private bool PrintMembers(StringBuilder builder)
     {
-        builder.Append($"Url = {Url}, ApiKey = ***, RequestTimeout = {RequestTimeout}, MaxRetries = {MaxRetries}, RetryDelay = {RetryDelay}");
+        builder.Append($"Url = {Url}, ApiKey = ***, RequestTimeout = {RequestTimeout}, MaxRetries = {MaxRetries}, RetryDelay = {RetryDelay}, MaxRetryAfter = {MaxRetryAfter}");
         return true;
     }
 }

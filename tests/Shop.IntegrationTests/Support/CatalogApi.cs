@@ -138,8 +138,9 @@ public sealed class CatalogApi : IDisposable
 
     // ------------------------------------------------------------------------------- representations
 
+    // A category without an SEO keyword (made in the admin area) has a null slug; it reads as "".
     private static ShopCategory ToCategory(JsonNode node) => new(
-        node["id"]!.GetValue<int>(), node["slug"]!.GetValue<string>(), node["name"]!.GetValue<string>(),
+        node["id"]!.GetValue<int>(), node["slug"]?.GetValue<string>() ?? "", node["name"]!.GetValue<string>(),
         node["parent_id"]?.GetValue<int>(), node["parent_slug"]?.GetValue<string>(), node["enabled"]!.GetValue<bool>(),
         node["created"]?.GetValue<bool>());
 

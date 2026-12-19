@@ -28,7 +28,7 @@ builder.Services.AddSingleton(services => ConnectorOptions.From(services.GetRequ
 builder.Services.AddSingleton(services =>
 {
     var options = services.GetRequiredService<ConnectorOptions>();
-    return ShopClientFactory.CreateCatalogReadingClient(options.ShopType, options.Shop);
+    return ShopClientFactory.CreateCatalogReadingClient(options.ShopType, options.Shop, services.GetRequiredService<ILoggerFactory>().CreateLogger("ShopClient"));
 });
 
 builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = Problems.Customize);

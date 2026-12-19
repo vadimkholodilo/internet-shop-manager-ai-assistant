@@ -35,7 +35,7 @@ public sealed class PagingTests : UnitTest
         var response = await Connector.GetAsync(ProductsPage(page: "0", pageSize: "501"), Key);
 
         Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.Status);
-        Assert.Equal(["page", "pageSize"], response.Body!["errors"]!.AsObject().Select(e => e.Key).Order());
+        Assert.Equal([Paging.PageParameter, Paging.PageSizeParameter], response.InvalidParameters);
     }
 
     private static (int, int) Values((int Page, int PageSize, Dictionary<string, string[]> Errors) parsed)

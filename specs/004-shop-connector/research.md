@@ -112,8 +112,9 @@ All changes are additive; the loader's requests and the existing representation 
 
 ## R8. Timeouts and "shop unavailable" within 15 seconds
 
-- **Decision**: the connector configures its shop connection with a 5 s request timeout and 1 retry (worst case about
-  10.5 s for a hanging shop; a refused connection fails in well under a second). `ShopUnavailableException` becomes the
+- **Decision**: the connector configures its shop connection with a 5 s request timeout, 1 retry and a 2 s limit on a
+  `Retry-After` pause (worst case about 12 s for one shop request; a shop asking for a longer pause gets no retry; a
+  refused connection fails in well under a second). `ShopUnavailableException` becomes the
   `shop-unavailable` problem with `Retry-After: 5`. Health checks the shop with `WaitUntilReadyAsync` limited to 2 s.
 - **Rationale**: meets SC-004 with margin; a consumer doing a full pull retries the failed page itself.
 - **Slow shop**: giving up on a shop that hangs is the library's behaviour, already tested in

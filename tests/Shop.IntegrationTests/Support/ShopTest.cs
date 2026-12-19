@@ -51,6 +51,13 @@ public abstract class ShopTest(ShopStack stack)
     protected async Task DisableCategoryAsync(string slug) =>
         await stack.ExecuteSqlAsync($"UPDATE oc_category SET status = 0 WHERE category_id = {(await Api.GetCategoryAsync(slug)).Id}");
 
+    /// <summary>
+    /// Removes the SEO keyword (the slug) of a top-level category the test created, as a manager could by creating a
+    /// category in the admin area without one.
+    /// </summary>
+    protected async Task RemoveTopLevelCategoryKeywordAsync(string slug) =>
+        await stack.ExecuteSqlAsync($"DELETE FROM oc_seo_url WHERE `key` = 'path' AND `value` = '{(await Api.GetCategoryAsync(slug)).Id}'");
+
     /// <summary>Puts a product the test created into one more category, as a manager could in the admin area.</summary>
     protected async Task AddProductToCategoryAsync(string sku, string slug)
     {
@@ -76,8 +83,8 @@ public abstract class ShopTest(ShopStack stack)
         ShopClientFactory.CreateCatalogLoadingClient(ShopType.OpenCart, new ShopConnection(stack.ShopUrl, ShopStack.ApiKey));
 
     /// <summary>A catalog-reading client for the test shop with the read-only key, as the connector creates it: through the factory.</summary>
-    protected ICatalogReadingClient NewReadingClient() =>
-        ShopClientFactory.CreateCatalogReadingClient(ShopType.OpenCart, new ShopConnection(stack.ShopUrl, ShopStack.ReadApiKey));
+    protected ICatalogReadingClient NewReadingClient(Microsoft.Extensions.Logging.ILogger? logger = null) =>
+        ShopClientFactory.CreateCatalogReadingClient(ShopType.OpenCart, new ShopConnection(stack.ShopUrl, ShopStack.ReadApiKey), logger);
 
     /// <summary>The test project's own photo, for tests that upload one (independent of the demo catalog).</summary>
     protected static string SampleImage => TestPhoto.Path;

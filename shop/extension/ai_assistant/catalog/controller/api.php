@@ -106,12 +106,21 @@ class Api extends \Opencart\System\Engine\Controller {
     }
 
     /**
-     * The decoded segments of the requested path: resource, key, optional sub-resource. Read from $_GET, not from
-     * $this->request: OpenCart HTML-escapes and trims every request value, which would turn a SKU's "&" into "&amp;".
+     * The decoded segments of the requested path: resource, key, optional sub-resource. Read from the raw request line
+     * and decoded once here: Apache has already decoded every escape but %2F in api_path, so there a SKU "A%2FB" (sent
+     * as A%252FB) could not be told from "A/B". Never from $this->request: OpenCart HTML-escapes and trims every request
+     * value, which would turn a SKU's "&" into "&amp;".
      */
     private function pathParts(): array {
-        $parts = array_values(array_filter(explode('/', trim((string)($_GET['api_path'] ?? ''), '/')), 'strlen'));
-        return array_map('rawurldecode', $parts);
+        $path = explode('?', (string)($_SERVER['REQUEST_URI'] ?? ''), 2)[0];
+        $at = strpos($path, '/catalog-api/');
+        if ($at !== false) {
+            $raw = substr($path, $at + strlen('/catalog-api/'));
+            return array_map('rawurldecode', array_values(array_filter(explode('/', $raw), 'strlen')));
+        }
+
+        // Called as index.php?route=...&api_path=..., without the pretty URL: PHP has decoded the value once already.
+        return array_values(array_filter(explode('/', trim((string)($_GET['api_path'] ?? ''), '/')), 'strlen'));
     }
 
     private function acquireLock(string $name): void {
