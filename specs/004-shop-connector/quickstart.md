@@ -30,6 +30,7 @@ C=http://localhost:8081
 | 8 | `curl -s -H "Authorization: Bearer $KEY" "$C/v1/products?pageSize=0"` | 400 `invalid-request` with `errors.pageSize` |
 | 9 | `docker-compose stop shop`, then steps 1 and 4 | Health `degraded`/`unavailable`; step 4 answers 503 `shop-unavailable` with `Retry-After` within 15 s |
 | 10 | Open any `type` URI from steps 6 to 9 | The error's page in `docs/connector/errors/` |
+| 11 | Take the `traceId` from any problem in steps 6 to 9, then `docker-compose logs connector \| grep <traceId>` | A log line for that request carrying the same trace id (FR-011) |
 
 Timing (SC-003): `time curl -s -o /dev/null -H "Authorization: Bearer $KEY" "$C/v1/products?pageSize=100"` takes under
 2 seconds.

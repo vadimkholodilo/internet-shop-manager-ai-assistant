@@ -159,6 +159,10 @@ All changes are additive; the loader's requests and the existing representation 
 - **Decision**: JSON console logging with scopes enabled, so each line carries the hosting scope's `TraceId`; one log
   entry per failed request at warning (4xx is information) with the problem type.
 - **Rationale**: FR-011 (trace id in error and log) with built-in providers only.
+- **Testing**: not covered by an automated test on purpose (Principle V). The trace id on log lines comes from the
+  framework's hosting scope and JSON console formatter; a test would check that configuration of a library rather than
+  this project's code, and capturing console output in an in-memory host is brittle. The tests check the part the
+  project owns (every problem carries a non-empty `traceId`, T028); the log side is checked by hand in the quickstart.
 
 ## R13. Read-only shop key for the connector
 

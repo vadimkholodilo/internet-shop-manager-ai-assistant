@@ -113,7 +113,7 @@ links to an existing page; the committed OpenAPI file equals the served one
 ### Tests for User Story 3
 
 - [ ] T027 [P] [US3] Unit tests in `tests/ShopConnector.UnitTests/AuthTests.cs`: missing key, wrong key and a non-Bearer scheme answer 401 `unauthorized` with `WWW-Authenticate: Bearer` on all three catalog endpoints; `/v1/health` and `/openapi/v1.json` answer without a key; building the app without `CONNECTOR_API_KEY` or `SHOP_READ_API_KEY` (missing or blank) fails with a message naming the variable
-- [ ] T028 [P] [US3] Unit tests in `tests/ShopConnector.UnitTests/ProblemTests.cs`: every problem the connector can produce (one 400, one 401, one 503) has content type `application/problem+json`, `type`, `title`, `status`, `instance` and a non-empty `traceId`; each `type` URI ends in the name of a file that exists in `docs/connector/errors/`; an unexpected exception gives a 500 problem with no exception text
+- [ ] T028 [P] [US3] Unit tests in `tests/ShopConnector.UnitTests/ProblemTests.cs`: every problem the connector can produce (one 400, one 401, one 503) has content type `application/problem+json`, `type`, `title`, `status`, `instance` and a non-empty `traceId` (that the same id is on the log line is checked by hand in quickstart step 11, research R12); each `type` URI ends in the name of a file that exists in `docs/connector/errors/`; an unexpected exception gives a 500 problem with no exception text
 - [ ] T029 [P] [US3] Contract drift test in `tests/ShopConnector.UnitTests/ContractTests.cs`: fetch `/openapi/v1.json` from the in-memory app and compare (normalized JSON) with `contracts/shop-connector.v1.json`; when `UPDATE_CONTRACT=1` write the file instead and pass (research R2)
 
 ### Implementation for User Story 3
