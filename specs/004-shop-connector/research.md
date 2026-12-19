@@ -74,7 +74,7 @@ All changes are additive; the loader's requests and the existing representation 
   `{ name, value }` pairs, in the storefront's order: attribute group, then attribute sort order, then name).
 - **New category field**: `enabled`. The category list keeps paging by 50; the client pages through it.
 - **No new writes**: the extension's write operations are unchanged. Nothing here adds a way to manage products, and
-  the connector, the only path the assistant has to the shop, stays read-only (see R13).
+  the connector, the only path the assistant has to the shop, stays read-only (see R14).
 - **Rationale**: the extension is the only place that can read OpenCart's status, categories and photo tables; doing
   the filtering there keeps pages full and the connector shop-neutral.
 
@@ -135,7 +135,7 @@ All changes are additive; the loader's requests and the existing representation 
   entry per failed request at warning (4xx is information) with the problem type.
 - **Rationale**: FR-011 (trace id in error and log) with built-in providers only.
 
-## R14. Read-only shop key for the connector
+## R13. Read-only shop key for the connector
 
 - **Decision**: the extension reads a second key, `SHOP_READ_API_KEY`, from the shop container's environment besides
   `SHOP_API_KEY`. Both are compared with `hash_equals`. A request with the read-only key may only use `GET`; any other
@@ -147,7 +147,7 @@ All changes are additive; the loader's requests and the existing representation 
   the storefront anyway.
 - **Alternatives**: one shared key (the gap above); per-operation scopes or tokens (more than two fixed roles need).
 
-## R13. How tests disable products and categories
+## R14. How tests disable products and categories
 
 - **Decision**: integration tests set `status = 0` directly in the shop's database (`oc_product`, `oc_category`),
   through `ShopStack`, which runs the `mariadb` client inside the test database container. Only the test helpers

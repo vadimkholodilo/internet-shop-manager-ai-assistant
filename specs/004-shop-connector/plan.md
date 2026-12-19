@@ -12,7 +12,7 @@ a shop-neutral contract: `GET /v1/health`, `GET /v1/categories`, `GET /v1/produc
 (`ICatalogReadingClient`) implemented by the OpenCart client. The OpenCart extension gains additive fields and a keyset
 listing (enabled products only, storefront link, all photos, enabled category slugs, ordered attributes); no new
 write operations. The connector uses a new read-only shop key (`SHOP_READ_API_KEY`); the extension refuses writes made
-with it, so a compromised connector cannot change the catalog (research R14). Errors are RFC 9457 Problem Details with type URIs pointing to pages in `docs/connector/errors/`.
+with it, so a compromised connector cannot change the catalog (research R13). Errors are RFC 9457 Problem Details with type URIs pointing to pages in `docs/connector/errors/`.
 The OpenAPI document is generated from code, committed at `contracts/shop-connector.v1.json` and guarded by a drift
 test. The connector runs in the compose environment on the private network only; the dev override publishes it on
 localhost. Decisions: [research.md](research.md); contract: [contracts/connector-api.md](contracts/connector-api.md).
@@ -50,7 +50,7 @@ types, 5 error pages, extension changes in one controller
 | Principle | Check | Status |
 |-----------|-------|--------|
 | I. .NET for the shop side, Python for AI | Connector, library and tests are .NET; no AI code in this feature. The contract to the future Python side is a committed OpenAPI file. | Pass |
-| II. Integrate, never replace | Connector reads only through the library and the extension; all OpenCart specifics stay in the library's OpenCart client and the extension. One justified test-only exception: integration tests disable items in the test database (research R13, Complexity Tracking). | Pass with justified exception |
+| II. Integrate, never replace | Connector reads only through the library and the extension; all OpenCart specifics stay in the library's OpenCart client and the extension. One justified test-only exception: integration tests disable items in the test database (research R14, Complexity Tracking). | Pass with justified exception |
 | III. Grounded and safe assistant | Single-product read is always live and never falls back to stale data, so the assistant can quote real prices (FR-004, FR-013). | Pass |
 | IV. Human in the loop | Not affected. | N/A |
 | V. Test-first with AI evaluations | Unit tests for logic without a shop, integration tests against the real shop, no stand-ins, each scenario once, shared helpers in `UnitTest`/`ShopTest`. No AI behaviour yet, so no evaluations. | Pass |
@@ -140,5 +140,5 @@ files at the repository root so both languages see them; tests follow the existi
 | Addition | Why Needed | Simpler Alternative Rejected Because |
 |----------|------------|-------------------------------------|
 | Rename `ShopLoader.IntegrationTests` to `Shop.IntegrationTests` | It is the single project owning the real shop (spec 002) and now covers the connector too | A second integration project would duplicate the shop containers; keeping the old name misleads every later feature |
-| Integration tests set `status = 0` in the test shop's database (exception to Principle II "including for loading test data") | Tests must disable products and categories; the assistant must never have a write path to the catalog (research R13) | An `enabled` field on the extension's upserts would add a production write path only for tests, which a compromised component could abuse |
+| Integration tests set `status = 0` in the test shop's database (exception to Principle II "including for loading test data") | Tests must disable products and categories; the assistant must never have a write path to the catalog (research R14) | An `enabled` field on the extension's upserts would add a production write path only for tests, which a compromised component could abuse |
 | New reading contract in the library | The connector must not depend on catalog loading, and the shop-specific mapping belongs in the library (Principle II) | Calling the extension from the connector directly would put OpenCart code in the connector |
