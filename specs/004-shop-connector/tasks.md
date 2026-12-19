@@ -152,7 +152,7 @@ answers on localhost
 
 - [X] T038 [P] Write `docs/connector/README.md`: purpose, the four operations with `curl` examples, authentication (including that the connector holds only the read-only shop key and why), freshness rule (all reads live, no cache), paging rules (including the known cost: a product removed or re-enabled during a full read can be missed or read twice in that read; match by SKU), compatibility rules, link to `contracts/shop-connector.v1.json` and the error pages, how another shop is supported (a new library client plus its shop-side API; nothing in the connector changes)
 - [X] T039 [P] Update `src/ShopClient/README.md` (reading contract, `CreateCatalogReadingClient`, who uses which contract), `tests/README.md` (the three-plus-one projects, where connector tests go, the `Connector` helper, `UPDATE_CONTRACT=1`), `README.md` (roadmap row for 004, the connector in "Try the test shop" with the dev override) and `CLAUDE.md` (feature list)
-- [ ] T040 Run `dotnet format InternetShop.slnx --verify-no-changes`, `tools/lint-php.sh`, the Docker lint on changed files, all test projects and `tools/smoke-test.sh`; walk through `specs/004-shop-connector/quickstart.md` by hand, including the SC-001 full read and the SC-003 timing; fix what fails
+- [X] T040 Run `dotnet format InternetShop.slnx --verify-no-changes`, `tools/lint-php.sh`, the Docker lint on changed files, all test projects and `tools/smoke-test.sh`; walk through `specs/004-shop-connector/quickstart.md` by hand, including the SC-001 full read and the SC-003 timing; fix what fails
 
 ---
 
