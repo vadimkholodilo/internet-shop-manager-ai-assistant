@@ -1,0 +1,204 @@
+---
+
+description: "Task list for the Shop Connector"
+---
+
+# Tasks: Shop Connector
+
+**Input**: Design documents from `/specs/004-shop-connector/`
+
+**Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/connector-api.md, quickstart.md
+
+**Tests**: Included. The constitution (Principle V) makes tests mandatory. Rules: logic without a shop in unit tests;
+anything involving the shop in `tests/Shop.IntegrationTests` against the real shop; no stand-ins for the shop; each
+scenario once; shared helpers in `UnitTest` / `ShopTest`; contract details (paths, field names) only in helpers. Write
+a story's tests before its implementation and see them fail.
+
+**Organization**: Grouped by user story. US1 and US2 are the MVP (catalog reads the search service and the assistant
+need); US3 and US4 finish errors, docs and the environment.
+
+## Format: `[ID] [P?] [Story] Description`
+
+- **[P]**: Can run in parallel (different files, no dependencies on unfinished tasks)
+- **[Story]**: US1–US4 from spec.md
+- Paths are relative to the repository root
+
+## Phase 1: Setup (Shared Infrastructure)
+
+**Purpose**: Rename the integration project and create the empty connector and its unit test project
+
+- [ ] T001 Rename `tests/ShopLoader.IntegrationTests` to `tests/Shop.IntegrationTests` with `git mv`: project file `Shop.IntegrationTests.csproj`, root namespace and every `namespace ShopLoader.IntegrationTests` to `Shop.IntegrationTests`; update `InternalsVisibleTo` in `src/ShopLoader/ShopLoader.csproj` and `src/ShopClient/ShopClient.csproj`, the path in `InternetShop.slnx`, the "Integration tests" step in `.github/workflows/pull-request.yml`, and `tests/README.md`; build and run the project to confirm nothing else changed (research R11)
+- [ ] T002 Create `src/ShopConnector/ShopConnector.csproj`: `Microsoft.NET.Sdk.Web`, `AssemblyName` `shop-connector`, `RootNamespace` `ShopConnector`, `PublishAot`, `InvariantGlobalization`, `IsAotCompatible`, trim and AOT analyzers on, `JsonSerializerIsReflectionEnabledByDefault=false`; package `Microsoft.AspNetCore.OpenApi` (10.0.x); project reference to `src/ShopClient/ShopClient.csproj`; `InternalsVisibleTo` `ShopConnector.UnitTests` and `Shop.IntegrationTests`; minimal `Program.cs` with `WebApplication.CreateSlimBuilder` that builds and runs (research R1)
+- [ ] T003 [P] Create `tests/ShopConnector.UnitTests/ShopConnector.UnitTests.csproj` modelled on `tests/ShopClient.UnitTests/ShopClient.UnitTests.csproj` plus `Microsoft.AspNetCore.Mvc.Testing` (10.0.x), referencing `src/ShopConnector/ShopConnector.csproj`; add `Microsoft.AspNetCore.Mvc.Testing` and a reference to `src/ShopConnector/ShopConnector.csproj` to `tests/Shop.IntegrationTests/Shop.IntegrationTests.csproj`
+- [ ] T004 Add `src/ShopConnector` (under `/src/`) and `tests/ShopConnector.UnitTests` (under `/tests/`) to `InternetShop.slnx`; add a `dotnet test tests/ShopConnector.UnitTests --configuration Release --no-build` step after "Shop client unit tests" in `.github/workflows/pull-request.yml`
+
+---
+
+## Phase 2: Foundational (Blocking Prerequisites)
+
+**Purpose**: The extension fields, the library's reading contract and the connector's skeleton (configuration,
+contract types, problems, key check) that every story uses
+
+**⚠️ CRITICAL**: No user story work can begin until this phase is complete
+
+- [ ] T005 Extend `shop/extension/ai_assistant/catalog/controller/api.php` (research R6), additive only: product representation gains `enabled` (bool from `status`), `url` (absolute storefront link via the shop's URL builder in non-HTML mode, so `&` is not escaped), `image_urls` (main `image` first, then `product_image` rows by `sort_order`, absolute like `image_url`), `category_slugs` (slugs of enabled categories, ordered by category id), `attribute_list` (`[{name, value}]` ordered by attribute group sort order, attribute sort order, name); category representation gains `enabled`; product and category upserts accept optional boolean `enabled` (absent keeps the current value, new items enabled; non-boolean answers `400`); `GET products` with `after` and/or `limit` (1–1000, default 100, else `400`) returns `{ "items": [...] }` of enabled products with SKU (`model`) greater than `after`, ordered by SKU; without them the existing `?page=n` behaviour is unchanged
+- [ ] T006 [P] Document the T005 additions in `specs/001-test-shop/contracts/catalog-endpoint.md` (representations, keyset listing, optional `enabled`, the note that the shop-neutral contract now exists in `contracts/shop-connector.v1.json`)
+- [ ] T007 [P] Extend the test helper `tests/Shop.IntegrationTests/Support/CatalogApi.cs` (and its `ShopProduct` / `ShopCategory` / `ProductSpec` types) with the new fields, an optional `enabled` on upserts and a keyset `ListProductsAfterAsync(after, limit)`; add `DisableProductAsync(sku)` / `DisableCategoryAsync(slug)` helpers to `tests/Shop.IntegrationTests/Support/ShopTest.cs`
+- [ ] T008 [P] Integration tests for T005 in `tests/Shop.IntegrationTests/CatalogApiTests.cs`: new fields present and correct for a product with a photo (absolute `url` that opens the product page via `Storefront`, `image_urls` main first); `enabled: false` hides a product from the keyset listing but `GET /products/{sku}` still returns it with `enabled: false`; keyset listing is ordered by SKU, honours `after` and `limit`, rejects `limit=0` with `400`; `category_slugs` omits a disabled category; an upsert without `enabled` keeps a disabled product disabled
+- [ ] T009 [P] Add the read types to `src/ShopClient`: `CategoryView(Slug, Name, Parent)`, `ProductAttribute(Name, Value)`, `ProductView(Sku, Name, Brand, Categories, Description, Attributes, Price, Quantity, Url, Images)`, `ProductPage(Items, HasMore)` as public sealed records with XML docs (data-model.md "Library types")
+- [ ] T010 Add `src/ShopClient/ICatalogReadingClient.cs`: `ICatalogReadingClient : IShopClient` with `Task<IReadOnlyList<CategoryView>> ListCategoriesAsync(CancellationToken cancellationToken = default)` (enabled categories only), `Task<ProductPage> ListProductsAsync(string? afterSku, int limit, CancellationToken cancellationToken = default)` (`limit` 1–1000 else `ArgumentOutOfRangeException`), `Task<ProductView?> GetProductAsync(string sku, CancellationToken cancellationToken = default)` (null when unknown or disabled; blank SKU is `ArgumentException`); document failures as in `ICatalogLoadingClient`
+- [ ] T011 Implement `ICatalogReadingClient` in `src/ShopClient/OpenCart/OpenCartClient.cs` with response types in `src/ShopClient/OpenCart/OpenCartJsonContext.cs` (snake_case, source-generated): categories paged through `?page=n` until all `total` are read, disabled dropped; products via `?after=&limit=limit+1`, `HasMore` when more than `limit` came back; `GET /products/{sku}` (SKU percent-encoded) with 404 or `enabled: false` mapped to null; reuse `HttpRetry` and the existing failure mapping (`ShopUnavailableException` when the shop cannot be used); add `ShopClientFactory.CreateCatalogReadingClient` in `src/ShopClient/ShopClientFactory.cs` modelled on `CreateCatalogLoadingClient`
+- [ ] T012 [P] Unit tests in `tests/ShopClient.UnitTests/OpenCartClientTests.cs` using the existing scripted-HTTP helper: `GetProductAsync` maps 404 to null; 503 after retries raises `ShopUnavailableException`; argument checks (blank SKU, `limit` 0 and 1001) throw before any request; factory test in `tests/ShopClient.UnitTests/ShopClientFactoryTests.cs` for `CreateCatalogReadingClient`
+- [ ] T013 [P] Integration tests in `tests/Shop.IntegrationTests/ShopClientTests.cs` through `CreateCatalogReadingClient`: a created product reads back with all fields; a disabled product reads as null and is absent from pages; paging with a small `limit` over products created by the test returns each exactly once in SKU order
+- [ ] T014 Add `src/ShopConnector/ConnectorOptions.cs` (from environment: `SHOP_URL`, `SHOP_API_KEY`, `CONNECTOR_API_KEY`, optional `SHOP_TYPE` default OpenCart; missing or blank value stops start-up with a message naming it) and register one `ICatalogReadingClient` singleton in `src/ShopConnector/Program.cs` with `RequestTimeout` 5 s and `MaxRetries` 1 (research R8)
+- [ ] T015 [P] Add contract types in `src/ShopConnector/Contract/`: `Product`, `Money(Amount, Currency)`, `ProductAttribute`, `Category`, `ProductPage(Items, NextCursor)`, `Health(Status, Shop)` and a camelCase source-generated `ConnectorJsonContext` registered in `Program.cs`; `Money.Amount` is "Decimal with exactly two fraction digits, `.` separator, no grouping (`"4990.00"`)", currency `"RUB"`; mapping `ProductView` → `Product` in `src/ShopConnector/Contract/ContractMapping.cs` (data-model.md)
+- [ ] T016 [P] Add `src/ShopConnector/Problems.cs`: base type URI `https://github.com/vadimkholodilo/internet-shop-manager-ai-assistant/blob/master/docs/connector/errors/`, builders for `invalid-request` (validation problem with `errors`), `unauthorized` (adds `WWW-Authenticate: Bearer`), `product-not-found` (`sku` extension), `shop-unavailable` (`Retry-After: 5`); in `Program.cs` `AddProblemDetails()`, an exception handler that maps `ShopUnavailableException` to `shop-unavailable` and anything else to a 500 problem without details, and JSON console logging with scopes (research R3, R12)
+- [ ] T017 [P] Add `src/ShopConnector/ApiKeyFilter.cs`: endpoint filter comparing the bearer token with `CONNECTOR_API_KEY` via `CryptographicOperations.FixedTimeEquals`, answering the `unauthorized` problem otherwise; map a `/v1` route group with the filter in `Program.cs`; health and `/openapi/v1.json` stay outside it (research R4)
+- [ ] T018 Create `tests/ShopConnector.UnitTests/Support/UnitTest.cs` (base class: an in-memory connector via `WebApplicationFactory<Program>` configured with a test key and a shop URL where nothing listens, typed request helpers that hold the paths and JSON field names) and `tests/Shop.IntegrationTests/Support/Connector.cs` (the in-memory connector pointed at `ShopStack.ShopUrl`, typed calls for the four endpoints returning parsed bodies or problems), exposed as `Connector` on `ShopTest`
+
+**Checkpoint**: extension, library and connector skeleton build; T008, T012, T013 pass
+
+---
+
+## Phase 3: User Story 1 - Read the whole catalog through one shop-neutral contract (Priority: P1) 🎯 MVP
+
+**Goal**: A consumer lists all categories and pages through all products on sale, shop-neutrally
+
+**Independent Test**: Page through all products with a small limit and read all categories against the seeded shop;
+every enabled product appears exactly once with fields matching the catalog
+
+### Tests for User Story 1
+
+- [ ] T019 [P] [US1] Unit tests in `tests/ShopConnector.UnitTests/CursorTests.cs`: round trip of SKUs including Cyrillic, `/`, spaces; encoding is base64url without padding of `"v1:" + sku`; garbage, wrong prefix and empty SKU fail to decode
+- [ ] T020 [P] [US1] Unit tests in `tests/ShopConnector.UnitTests/ContractMappingTests.cs`: price `4990` → `"4990.00"`, `0.5` → `"0.50"`, currency `"RUB"`; missing brand, description, attributes, categories and photos map to empty string / empty list, never null; attribute order kept
+- [ ] T021 [P] [US1] Integration tests in `tests/Shop.IntegrationTests/Connector/CatalogListingTests.cs`: paging with `limit` 2 through products created by the test returns each once in SKU order and the last page has `nextCursor: null`; a product disabled with `DisableProductAsync` is absent; an out-of-stock product (quantity 0) is present; categories include a created child with its parent slug and exclude a disabled one; a product's `url` and `images` are absolute; reading twice without changes gives identical results; a product created between two pages before the cursor does not shift later pages (no skips, no repeats)
+
+### Implementation for User Story 1
+
+- [ ] T022 [US1] Add `src/ShopConnector/Cursor.cs` (`Encode(string lastSku)`, `TryDecode(string cursor, out string sku)`, research R5)
+- [ ] T023 [US1] Implement `GET /v1/categories` and `GET /v1/products` in `src/ShopConnector/Endpoints/CatalogEndpoints.cs`: categories as `{ items }`; products validate `limit` ("1 to 500", default 100) and `cursor`, answering `invalid-request` with an `errors` entry per bad parameter, call `ListProductsAsync(afterSku, limit)`, map items and set `nextCursor` from the last SKU when `HasMore`; register on the `/v1` group with OpenAPI metadata (summaries, response types, problem responses)
+
+**Checkpoint**: US1 tests pass; a full pull works through the connector
+
+---
+
+## Phase 4: User Story 2 - Get the current state of one product before quoting it (Priority: P1)
+
+**Goal**: The single-product read returns the shop's current data, or a clear error, never stale data
+
+**Independent Test**: Change a product's price and read it at once; read an unknown or disabled SKU; read with the
+shop unreachable
+
+### Tests for User Story 2
+
+- [ ] T024 [P] [US2] Integration tests in `tests/Shop.IntegrationTests/Connector/ProductReadTests.cs`: after `Api.UpsertProductAsync` changes the price, the next connector read returns the new `price.amount`; unknown SKU and disabled SKU answer 404 `product-not-found` with the `sku` extension; a SKU with characters that need percent-encoding reads correctly
+- [ ] T025 [P] [US2] Unit tests in `tests/ShopConnector.UnitTests/ShopUnavailableTests.cs` (connector pointed at a closed local port, no shop involved): `GET /v1/products/{sku}`, `GET /v1/products` and `GET /v1/categories` answer 503 `shop-unavailable` with `Retry-After` and no product data, each within 15 seconds
+
+### Implementation for User Story 2
+
+- [ ] T026 [US2] Implement `GET /v1/products/{sku}` in `src/ShopConnector/Endpoints/CatalogEndpoints.cs`: `GetProductAsync`, null → `product-not-found`, otherwise the mapped Product; OpenAPI metadata for 200, 401, 404, 503
+
+**Checkpoint**: US1 and US2 pass: the MVP the search service and the assistant need
+
+---
+
+## Phase 5: User Story 3 - Consistent, documented errors and access control (Priority: P2)
+
+**Goal**: Every failure is a documented Problem Details document; only key holders read the catalog; the published
+contract matches the service
+
+**Independent Test**: No key, bad key, bad limit, unknown SKU, unreachable shop: each a valid problem whose `type`
+links to an existing page; the committed OpenAPI file equals the served one
+
+### Tests for User Story 3
+
+- [ ] T027 [P] [US3] Unit tests in `tests/ShopConnector.UnitTests/AuthTests.cs`: missing key, wrong key and a non-Bearer scheme answer 401 `unauthorized` with `WWW-Authenticate: Bearer` on all three catalog endpoints; `/v1/health` and `/openapi/v1.json` answer without a key
+- [ ] T028 [P] [US3] Unit tests in `tests/ShopConnector.UnitTests/ProblemTests.cs`: every problem the connector can produce (400 for `limit` 0, 501 and a bad cursor; 401; 503) has content type `application/problem+json`, `type`, `title`, `status`, `instance` and a non-empty `traceId`; each `type` URI ends in the name of a file that exists in `docs/connector/errors/`; an unexpected exception gives a 500 problem with no exception text
+- [ ] T029 [P] [US3] Contract drift test in `tests/ShopConnector.UnitTests/ContractTests.cs`: fetch `/openapi/v1.json` from the in-memory app and compare (normalized JSON) with `contracts/shop-connector.v1.json`; when `UPDATE_CONTRACT=1` write the file instead and pass (research R2)
+
+### Implementation for User Story 3
+
+- [ ] T030 [P] [US3] Write `docs/connector/errors/invalid-request.md`, `unauthorized.md`, `product-not-found.md`, `shop-unavailable.md`: what the error means, the fields it carries, what a consumer should do (fix the request / check the key / drop the product from its copy / retry after `Retry-After`)
+- [ ] T031 [US3] Map `/openapi/v1.json` (`AddOpenApi` / `MapOpenApi`) in `src/ShopConnector/Program.cs` with title "Shop Connector", version `v1`, the bearer security scheme on the `/v1` group and problem responses documented; generate and commit `contracts/shop-connector.v1.json` with `UPDATE_CONTRACT=1 dotnet test tests/ShopConnector.UnitTests --filter Contract`, then review it against `specs/004-shop-connector/contracts/connector-api.md`
+
+**Checkpoint**: all error paths documented and tested; contract committed and guarded
+
+---
+
+## Phase 6: User Story 4 - The connector runs with the rest of the environment (Priority: P2)
+
+**Goal**: The one-command environment includes a healthy connector on the private network; the dev override exposes it
+
+**Independent Test**: From a clean clone `docker compose up -d` gives a healthy connector; with the dev override it
+answers on localhost
+
+### Tests for User Story 4
+
+- [ ] T032 [P] [US4] Integration test in `tests/Shop.IntegrationTests/Connector/HealthTests.cs`: against the real shop `/v1/health` answers `{ "status": "ok", "shop": "ok" }`; unit test in `tests/ShopConnector.UnitTests/HealthTests.cs`: with no shop it answers 200 `{ "status": "degraded", "shop": "unavailable" }` within 5 seconds
+- [ ] T033 [P] [US4] Extend `tests/Shop.IntegrationTests/ComposeConfigTests.cs`: the default compose file publishes no connector port and gives it a health check; the dev override publishes it on `127.0.0.1` only; the default file does not reference the override
+
+### Implementation for User Story 4
+
+- [ ] T034 [US4] Implement `GET /v1/health` in `src/ShopConnector/Endpoints/HealthEndpoints.cs` (readiness check bounded to 2 s, always 200) and the `healthcheck` command-line argument in `src/ShopConnector/Program.cs` (GET `http://localhost:8080/v1/health`, exit 0 on 200, 1 otherwise; research R9); listen on port 8080
+- [ ] T035 [US4] Create `src/ShopConnector/Dockerfile` modelled on `src/ShopLoader/Dockerfile` (AOT build stage with clang, `runtime-deps:10.0`, non-root `$APP_UID`, `EXPOSE 8080`, entrypoint `/app/shop-connector`); it must pass the repository's hadolint and trivy checks (`tools/check-changed.sh`)
+- [ ] T036 [US4] Add the `connector` service to `docker-compose.yml` (build from the repository root with `src/ShopConnector/Dockerfile`, `depends_on: shop: service_healthy`, environment `SHOP_URL=http://shop`, `SHOP_API_KEY`, `CONNECTOR_API_KEY` with the local default `local-demo-connector-key-change-me`, health check `["CMD", "/app/shop-connector", "healthcheck"]`, no published ports); publish `127.0.0.1:${CONNECTOR_PORT:-8081}:8080` in `docker-compose.dev.yml`; add `CONNECTOR_API_KEY` and `CONNECTOR_PORT` with comments to `.env.example`
+- [ ] T037 [US4] Extend `tools/smoke-test.sh`: after seeding, wait until `docker compose ps connector` reports healthy (fail after 2 minutes, printing its logs)
+
+**Checkpoint**: full environment starts with a healthy connector
+
+---
+
+## Phase 7: Polish & Cross-Cutting Concerns
+
+- [ ] T038 [P] Write `docs/connector/README.md`: purpose, the four operations with `curl` examples, authentication, freshness rule (all reads live, no cache), paging and cursor rules, compatibility rules, link to `contracts/shop-connector.v1.json` and the error pages, how another shop is supported (a new library client plus its shop-side API; nothing in the connector changes)
+- [ ] T039 [P] Update `src/ShopClient/README.md` (reading contract, `CreateCatalogReadingClient`, who uses which contract), `tests/README.md` (the three-plus-one projects, where connector tests go, the `Connector` helper, `UPDATE_CONTRACT=1`), `README.md` (roadmap row for 004, the connector in "Try the test shop" with the dev override) and `CLAUDE.md` (feature list)
+- [ ] T040 Run `dotnet format InternetShop.slnx --verify-no-changes`, `tools/lint-php.sh`, the Docker lint on changed files, all test projects and `tools/smoke-test.sh`; walk through `specs/004-shop-connector/quickstart.md` by hand; fix what fails
+
+---
+
+## Dependencies & Execution Order
+
+### Phase Dependencies
+
+- **Setup (Phase 1)**: none; T001 first (other tasks refer to the new project name)
+- **Foundational (Phase 2)**: after Setup; blocks all stories. Inside: T005 → T007/T008, T011 (the client needs the new fields); T009 → T010 → T011 → T012/T013; T014–T017 after T002 and T010; T018 after T014–T017
+- **US1 (Phase 3)** and **US2 (Phase 4)**: after Phase 2; independent of each other (both edit `CatalogEndpoints.cs`, so do T023 before T026 if one person does both)
+- **US3 (Phase 5)**: after Phase 2; T029/T031 are best done after US1 and US2 so the committed contract includes every endpoint
+- **US4 (Phase 6)**: after Phase 2; independent of US1–US3
+- **Polish (Phase 7)**: after all stories
+
+### Within Each Story
+
+Tests first (they fail), then implementation, then the checkpoint.
+
+### Parallel Opportunities
+
+- Phase 1: T003 beside T002
+- Phase 2: T006, T007, T008 in parallel after T005; T009 beside T005; T015, T016, T017 in parallel
+- US1: T019, T020, T021 together
+- US3: T027, T028, T029, T030 together
+- US4: T032, T033 together; T035 beside T034
+
+## Parallel Example: User Story 1
+
+```text
+Task: "Unit tests in tests/ShopConnector.UnitTests/CursorTests.cs"
+Task: "Unit tests in tests/ShopConnector.UnitTests/ContractMappingTests.cs"
+Task: "Integration tests in tests/Shop.IntegrationTests/Connector/CatalogListingTests.cs"
+```
+
+## Implementation Strategy
+
+### MVP First (US1 + US2)
+
+1. Phase 1 and Phase 2
+2. US1: full pull works
+3. US2: live single read works
+4. **Stop and validate**: all Phase 2–4 tests green (the compose service and the quickstart walk-through come with US4)
+
+### Incremental Delivery
+
+1. MVP (US1 + US2): everything the next feature (the Python catalog/search service) needs to start
+2. US3: documented errors and the committed contract the Python side generates a client from
+3. US4: the connector in the default one-command environment
+4. Polish, then one pull request (constitution workflow; push sparingly: commit often, push once when green locally)
