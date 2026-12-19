@@ -2,15 +2,20 @@
 
 ## Core Principles
 
-### I. .NET-First Backend
+### I. .NET for the Shop Side, Python for AI
 
-All primary backend logic MUST be written in .NET. Python MAY be used only for AI-specific
-components where .NET support is materially worse, MUST be isolated behind a clear service
-boundary, and each such use MUST be justified in the implementation plan. Embedding generation
-and search default to .NET and MAY move to Python only if the plan shows a concrete reason.
+Shop integration and backend services (shop connectors, the shared shop client, loaders and
+other non-AI services) MUST be written in .NET. All AI components MUST be written in Python: the
+assistant and its LLM orchestration, retrieval, embedding generation, and AI evaluations.
 
-Rationale: one primary backend stack keeps the system maintainable; Python is an exception for
-ecosystem gaps, not a parallel stack.
+The two sides MUST communicate only through a defined, version-controlled service contract (for
+example an OpenAPI or gRPC schema). Neither side MAY depend on the other's internal code or data
+stores, so either side can be replaced without changing the other. Code that is neither
+shop-side nor AI MUST be placed on one side, and the plan MUST state which side and why.
+
+Rationale: .NET is the author's strongest stack, and keeping the shop side in it shows that an
+existing enterprise system in any language can be integrated with AI behind a clean boundary.
+Python has the stronger ecosystem for LLM work, retrieval, and evaluations.
 
 ### II. Integrate, Never Replace
 
@@ -157,4 +162,4 @@ added principles or materially expanded guidance, PATCH for clarifications and w
 reviews MUST verify compliance with the principles, with Principle III checked on every change
 that touches assistant behaviour.
 
-**Version**: 1.5.0 | **Ratified**: 2026-11-02 | **Last Amended**: 2026-11-18
+**Version**: 2.0.0 | **Ratified**: 2026-11-02 | **Last Amended**: 2026-12-19
