@@ -73,9 +73,8 @@ All changes are additive; the loader's requests and the existing representation 
   `category_slugs` (slugs of the product's enabled categories, ordered by category id), `attribute_list` (ordered
   `{ name, value }` pairs, in the storefront's order: attribute group, then attribute sort order, then name).
 - **New category field**: `enabled`. The category list keeps paging by 50; the client pages through it.
-- **Writes**: product and category upserts accept an optional `enabled` boolean; absent means "keep the current value"
-  (new items are enabled). This is how tests disable a product or category through the API instead of the database
-  (Principle II).
+- **No new writes**: the extension's write operations are unchanged. Nothing here adds a way to manage products, and
+  the connector, the only path the assistant has to the shop, stays read-only (see R13).
 - **Rationale**: the extension is the only place that can read OpenCart's status, categories and photo tables; doing
   the filtering there keeps pages full and the connector shop-neutral.
 
@@ -135,3 +134,16 @@ All changes are additive; the loader's requests and the existing representation 
 - **Decision**: JSON console logging with scopes enabled, so each line carries the hosting scope's `TraceId`; one log
   entry per failed request at warning (4xx is information) with the problem type.
 - **Rationale**: FR-011 (trace id in error and log) with built-in providers only.
+
+## R13. How tests disable products and categories
+
+- **Decision**: integration tests set `status = 0` directly in the shop's database (`oc_product`, `oc_category`),
+  through `ShopStack`, which runs the `mariadb` client inside the test database container. Only the test helpers
+  `DisableProductAsync` / `DisableCategoryAsync` in `ShopTest` do this, and only for items the test created.
+- **Rationale**: the assistant must never be able to change the catalog. A write path added only for tests (an
+  `enabled` field on the extension's upserts) would exist in production too and widen what a compromised component
+  could do. Tests touching the test database is the lesser evil: it exists only in test containers.
+- **Constitution**: Principle II forbids database access "including for loading test data". This is a justified,
+  test-only exception recorded in the plan's Complexity Tracking; product code still never touches the database.
+- **Alternatives**: an `enabled` field on the extension's upserts (rejected by the user for the reason above);
+  driving the OpenCart admin UI from tests (slow and brittle).
