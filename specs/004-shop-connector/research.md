@@ -72,9 +72,10 @@ in the spec's Scope and Clarifications; they are not repeated here.
   products come last and the query uses the primary key). Not by SKU: `model` has no index in OpenCart.
 - **Rationale**: the shop already pages this way, so the connector adds no paging logic of its own and the extension
   only gains a page size and an enabled-only filter. Simplest thing that works for a periodic full pull (Principle VII).
-- **Known cost**: offset paging is not stable under removals: a product disabled or deleted before the current page
-  shifts later products back by one, so one product can be missed in that full read (it returns in the next one).
-  Additions cannot cause repeats, because new products sort last. Consumers comparing content should not treat one
+- **Known cost**: offset paging is not stable under changes in the middle of the order: a product disabled or deleted
+  before the current page shifts later products back by one (one product missed in that read), and a product
+  re-enabled before it shifts them forward by one (one product read twice). New products sort last and cause neither.
+  The next full read corrects both. Consumers match products by SKU (so a repeat is harmless) and should not treat one
   missing read as a deletion if that matters to them; the connector documents this.
 - **Alternatives**: keyset cursor on `product_id` (no skips; possible later as an additive `v1` parameter or `v2`);
   keyset on SKU (rejected: `model` is not indexed or unique in OpenCart).
@@ -115,6 +116,9 @@ All changes are additive; the loader's requests and the existing representation 
   10.5 s for a hanging shop; a refused connection fails in well under a second). `ShopUnavailableException` becomes the
   `shop-unavailable` problem with `Retry-After: 5`. Health checks the shop with `WaitUntilReadyAsync` limited to 2 s.
 - **Rationale**: meets SC-004 with margin; a consumer doing a full pull retries the failed page itself.
+- **Slow shop**: giving up on a shop that hangs is the library's behaviour, already tested in
+  `tests/ShopClient.UnitTests/OpenCartClientTests.cs` (a scripted shop that never answers). The connector only sets the
+  values, so this feature adds no slow-shop test; the refused-connection path is tested end to end (T025).
 - **Alternatives**: the library defaults (3 retries, 100 s request timeout) would exceed 15 s by far.
 
 ## R9. Container health check without curl

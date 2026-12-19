@@ -18,7 +18,8 @@ RFC 9457 Problem Details. Out of scope: orders, the catalog search service, load
 The AI assistant and its catalog search service (both future features) need the shop's catalog in a
 form that does not depend on which shop it is. This feature adds the **shop connector**: a small service that is the
 only component calling the shop, and that offers every other service one shop-neutral contract for reading the catalog.
-New shops are supported by changing the connector only (constitution Principle II).
+New shops are supported by adding a client for that shop to the shop client library (and the shop-side API it
+needs); the connector service and its contract stay unchanged (constitution Principle II).
 
 The connector keeps no state. Consumers that need a copy of the catalog, such as the future search index, read the
 whole catalog on a schedule and detect changes themselves. Push updates (shop webhooks and change events) are a possible
@@ -46,14 +47,13 @@ once" read; supporting a shop other than OpenCart.
 - Q: When a shop puts one product in several categories, does the connector report one category or all? → A: All, as a
   list of category slugs.
 - Q: Should the connector be able to change the catalog in the shop if it were compromised? → A: No. The shop's catalog
-  API gets a separate read-only key for the connector; writes with it are refused. No write path is added for tests:
-  they disable items in the test database instead (the test exception in constitution Principle II).
+  API gets a separate read-only key for the connector; writes with it are refused. No write path is added for tests (see the next answer).
 - Q: May tests write to the shop's database directly? → A: Only in tests, and only to prepare data that cannot be
   created through the shop's catalog API (for example disabling an item or adding a product to a second category),
   because the connector is read-only and no write path is added for tests. Product code never touches the database.
 - Q: Cursor or page numbers for the product listing? → A: Page numbers, as the shop's catalog API already pages, at
-  least for now. The known cost (a product removed during a full read can shift the next one past the reader) is
-  accepted; a cursor can be added later.
+  least for now. The known cost (a product removed or re-enabled during a full read can cause one miss or one repeat
+  in that read) is accepted; a cursor can be added later.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -158,9 +158,11 @@ from the local machine with the development override.
 - A product belongs to several categories in the shop: the contract reports all of them as a list of category slugs.
 - A category is disabled in the shop: it is not listed, and its slug is left out of products' category lists. A product
   on sale in a disabled category is still listed (with an empty category list if it has no other category).
-- The catalog changes while a consumer is paging: a product added during the read comes after all existing ones, so
-  nothing is repeated; a product removed or disabled before the current page shifts later products back by one, so
-  one product can be missed in that read and comes back in the next full read (accepted for now, see Clarifications).
+- The catalog changes while a consumer is paging: a new product comes after all existing ones and causes nothing; a
+  product removed or disabled before the current page shifts later products back by one, so one product can be missed
+  in that read; a product re-enabled before the current page shifts them forward by one, so one product can be read
+  twice. Both are corrected by the next full read (accepted for now, see Clarifications); consumers match products by
+  SKU.
 - A page past the last one is requested: the answer is an empty page with the current total, not an error.
 - The shop answers slowly: a read waits at most a bounded time, then answers "shop unavailable".
 - SKUs contain characters that are special in addresses: reading such a product by SKU works.
@@ -240,11 +242,13 @@ from the local machine with the development override.
 
 ### Measurable Outcomes
 
-- **SC-001**: Paging through the seeded demo catalog returns 100% of the products on sale, each exactly once, with
-  every field matching the seeded catalog file.
+- **SC-001**: Paging through the seeded demo catalog returns 100% of the products on sale, each exactly once (checked
+  in the quickstart walk-through); every field of a product matches what was written to the shop (checked
+  automatically on products the tests create).
 - **SC-002**: A price changed in the shop is returned by the single-product read on the very next request (0 stale
   answers).
-- **SC-003**: A full read of a catalog of 5,000 products completes in under 2 minutes on a developer machine.
+- **SC-003**: A page of 100 products is returned in under 2 seconds on a developer machine, so a full read of 5,000
+  products at the default page size (50 pages) completes in under 2 minutes (checked in the quickstart walk-through).
 - **SC-004**: With the shop stopped, 100% of catalog reads answer "shop unavailable" within 15 seconds, and none return
   product data.
 - **SC-005**: Every error answer produced by the tests is a valid Problem Details document whose type links to an

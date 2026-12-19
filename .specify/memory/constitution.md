@@ -31,10 +31,13 @@ which are always checked through the API. Demo data MUST still be loaded only th
 and product code MUST never access the shop's database.
 
 The assistant is not specific to any shop. Every operation on a shop MUST go through a shop
-connector that implements a shop-neutral contract, and only the connector MAY contain
-shop-specific code or call the shop's API. Integrating a new shop MUST require only a new
-connector, with no changes to the assistant or to other consumers of the contract. This applies
-even when the current shop alone would not justify the abstraction.
+connector that implements a shop-neutral contract. Shop-specific code MAY live only in the shared
+shop client library and in the shop-side API the project adds to a shop (for example a shop
+extension). Only the connector service and the test-data loader MAY call the shop's API, and both
+MUST do so through that library. Integrating a new shop MUST require only a new client in the
+library (and the shop-side API it needs), with no changes to the connector service, the
+assistant, or other consumers of the contract. This applies even when the current shop alone
+would not justify the abstraction.
 
 Rationale: real businesses already have a shop and will not replace it; API-only integration
 keeps the assistant portable and the shop safe, and a connector boundary keeps the assistant
@@ -174,4 +177,9 @@ that touches assistant behaviour.
 prepare data the API cannot create. Migration: spec 004 drops its "justified exception" for test
 database writes (they now comply); no other spec or plan is affected.
 
-**Version**: 2.1.0 | **Ratified**: 2026-11-02 | **Last Amended**: 2026-12-19
+**Amendment 2.2.0 (2026-12-19)**: Principle II names where shop-specific code lives (the shared
+shop client library and the shop-side API) and who may call the shop (the connector service and
+the test-data loader, both through the library); a new shop means a new library client, not a new
+connector service. Migration: none; this records the structure features 002 to 004 already use.
+
+**Version**: 2.2.0 | **Ratified**: 2026-11-02 | **Last Amended**: 2026-12-19

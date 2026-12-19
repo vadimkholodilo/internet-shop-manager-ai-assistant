@@ -76,8 +76,9 @@ Enabled products, page by page, in a stable order (the order they were added to 
 ```
 
 Read pages 1, 2, … until `page * pageSize >= total`. A page past the end answers `200` with empty `items`. New
-products come after existing ones, so a full read never repeats a product; a product removed during the read can shift
-the next one onto an already-read page, so one product can be missing from that read (it is back in the next one).
+products come after existing ones and change nothing. A product removed or disabled during the read can make one product
+missing from that read, and a product re-enabled during the read can make one product appear twice; the next full read
+corrects both. Match products by `sku`.
 
 Errors: `invalid-request` (bad `page` or `pageSize`), `unauthorized`, `shop-unavailable`.
 

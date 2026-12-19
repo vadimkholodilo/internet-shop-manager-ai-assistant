@@ -29,14 +29,14 @@ localhost. Decisions: [research.md](research.md); contract: [contracts/connector
 
 **Testing**: xUnit. New `tests/ShopConnector.UnitTests` (no Docker); `tests/ShopLoader.IntegrationTests` renamed to
 `tests/Shop.IntegrationTests` and extended with connector and reading-client tests against the real shop
-(Testcontainers); scripted-HTTP error-mapping tests in `tests/ShopClient.UnitTests`; `tools/smoke-test.sh` checks the
+(Testcontainers); scripted-HTTP retry and failure-mapping tests in `tests/ShopClient.UnitTests`; `tools/smoke-test.sh` checks the
 connector container's health.
 
 **Target Platform**: Linux container (`runtime-deps:10.0`), in the existing compose environment
 
 **Project Type**: web service plus a class library change and a PHP extension change
 
-**Performance Goals**: full read of 5,000 products under 2 minutes (SC-003); "shop unavailable" within 15 s (SC-004)
+**Performance Goals**: a page of 100 products under 2 s, so 5,000 products under 2 minutes (SC-003); "shop unavailable" within 15 s (SC-004)
 
 **Constraints**: no catalog storage or cache; reads always live; AOT and trim compatible (no reflection JSON);
 shop-neutral contract; extension changes additive only (loader unchanged); private network only
@@ -51,7 +51,7 @@ types, 4 error pages, extension changes in one controller
 | Principle | Check | Status |
 |-----------|-------|--------|
 | I. .NET for the shop side, Python for AI | Connector, library and tests are .NET; no AI code in this feature. The contract to future consumers is a committed OpenAPI file. | Pass |
-| II. Integrate, never replace | Connector reads only through the library and the extension; all OpenCart specifics stay in the library's OpenCart client and the extension. Integration tests write to the test database only to prepare data the API cannot create, in `ShopTest` helpers, for items they created, never to assert (the test exception in Principle II, v2.1.0; research R14). | Pass |
+| II. Integrate, never replace | Connector reads only through the library and the extension; all OpenCart specifics stay in the library's OpenCart client and the extension. Integration tests write to the test database only to prepare data the API cannot create, in `ShopTest` helpers, for items they created, never to assert (the test exception in Principle II, v2.1.0; research R14). The loader and the connector both call the shop only through the library (Principle II, v2.2.0). | Pass |
 | III. Grounded and safe assistant | Single-product read is always live and never falls back to stale data, so the assistant can quote real prices (FR-004, FR-013). | Pass |
 | IV. Human in the loop | Not affected. | N/A |
 | V. Test-first with AI evaluations | Unit tests for logic without a shop, integration tests against the real shop, no stand-ins, each scenario once, shared helpers in `UnitTest`/`ShopTest`. No AI behaviour yet, so no evaluations. | Pass |
