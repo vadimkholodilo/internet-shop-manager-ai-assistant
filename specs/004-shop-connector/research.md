@@ -41,14 +41,26 @@ in the spec's Scope and Clarifications; they are not repeated here.
 
 ## R4. Authentication
 
-- **Decision**: an endpoint filter on the `/v1` catalog group compares the bearer token with the configured key using
-  `CryptographicOperations.FixedTimeEquals`; failure answers the `unauthorized` problem with `WWW-Authenticate: Bearer`.
-  `/v1/health` and `/openapi/v1.json` are outside the group. The key comes from `CONNECTOR_API_KEY`; the service refuses
-  to start without it.
-- **Rationale**: one shared key on a private network (Clarifications) needs no authentication scheme, tokens or
-  identity; a filter is a dozen lines and keeps 401s in the same Problem Details format.
-- **Alternatives**: the ASP.NET authentication handler pipeline (more code for one static key); no key at all on the
-  private network (cheap now, but the key costs little and keeps a misconfigured port from leaking the catalog).
+- **Decision**: the standard ASP.NET Core authentication and authorization pipeline. A custom
+  `ApiKeyAuthenticationHandler : AuthenticationHandler<ApiKeyAuthenticationOptions>`, registered as the default scheme
+  (`ApiKey`) with `AddAuthentication().AddScheme<…>`, reads `Authorization: Bearer <token>` and compares it with the
+  configured key using `CryptographicOperations.FixedTimeEquals`. Success returns a `ClaimsPrincipal` for the caller
+  (one shared identity for now, authentication type `ApiKey`); a missing header or another scheme is `NoResult`, a
+  wrong key is `Fail`. `HandleChallengeAsync` writes the `unauthorized` problem with `WWW-Authenticate: Bearer`, and
+  `HandleForbiddenAsync` is left at the default (no policies forbid yet). Authorization is secure by default: a
+  fallback policy requires an authenticated user, so every endpoint needs the key unless it opts out;
+  `/v1/health` and `/openapi/v1.json` opt out with `AllowAnonymous()`. The key comes from `CONNECTOR_API_KEY`; the
+  service refuses to start without it. All of this works with Native AOT.
+- **Rationale**: the standard pipeline is what readers of an ASP.NET Core service expect, puts the caller in
+  `HttpContext.User` (logs, later per-consumer keys or claims), and lets authorization grow with policies (for example
+  an orders scope) without touching endpoints. It also keeps the planned move to tokens cheap: switching to JWT bearer
+  (for example issued by an identity provider, with the device authorization flow for interactive tools) replaces the
+  scheme registration with `AddJwtBearer` and leaves endpoints, the fallback policy and the tests' expectations
+  (401 with `WWW-Authenticate: Bearer`) unchanged. The cost over a filter is about 30 lines.
+- **Alternatives**: an endpoint filter on the `/v1` group (a dozen lines, but bypasses `HttpContext.User` and
+  authorization, so every later change rewrites it); JWT now (an identity provider for one shared consumer is more than
+  this slice needs, Principle VII); no key at all on the private network (cheap now, but the key costs little and keeps
+  a misconfigured port from leaking the catalog).
 
 ## R5. Paging
 

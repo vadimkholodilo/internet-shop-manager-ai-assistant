@@ -111,7 +111,7 @@ src/ShopConnector/                # NEW ASP.NET Core minimal API, Native AOT
 ├── Contract/                     # contract DTOs (Product, Money, Category, ProductPage, Health) + JSON context
 ├── Paging.cs                     # page and pageSize parsing and checks
 ├── Problems.cs                   # problem type URIs and builders
-├── ApiKeyFilter.cs               # bearer key check
+├── Authentication/               # ApiKeyAuthenticationHandler + options (standard ASP.NET Core scheme, research R4)
 └── Dockerfile
 
 shop/extension/ai_assistant/catalog/controller/api.php   # paged listing options, new read fields, read-only key (no new writes)

@@ -257,6 +257,8 @@ from the local machine with the development override.
 
 - The consumers are services inside the same private network; one shared API key is enough, and per-consumer keys,
   user-level authorization and rate limiting are not needed.
+- Tokens (for example JWT with the device authorization flow) may replace the shared key later; the key check is
+  built on the platform's standard authentication so that change stays local to the connector's start-up code.
 - Prices are in rubles only; the currency is still stated in each price so the contract does not change if that ever
   changes.
 - Consumers that keep a copy of the catalog detect changes by comparing content themselves (decided in the design
