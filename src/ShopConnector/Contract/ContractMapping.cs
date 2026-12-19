@@ -11,14 +11,14 @@ internal static class ContractMapping
     public static Product ToContract(this ProductView product) => new(
         product.Sku,
         product.Name,
-        product.Brand ?? "",
-        product.Categories ?? [],
-        product.Description ?? "",
-        [.. (product.Attributes ?? []).Select(a => new ProductAttribute(a.Name, a.Value))],
+        product.Brand,
+        product.Categories,
+        product.Description,
+        [.. product.Attributes.Select(a => new ProductAttribute(a.Name, a.Value))],
         ToMoney(product.Price),
         product.Quantity,
         product.Url.AbsoluteUri,
-        [.. (product.Images ?? []).Select(image => image.AbsoluteUri)]);
+        [.. product.Images.Select(image => image.AbsoluteUri)]);
 
     public static Category ToContract(this CategoryView category) => new(category.Slug, category.Name, category.Parent);
 

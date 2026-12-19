@@ -27,7 +27,7 @@ internal sealed class ApiKeyAuthenticationHandler(
     public const string SchemeName = "ApiKey";
 
     /// <summary>The one identity behind the shared key; per-consumer keys would give each consumer its own.</summary>
-    public const string ConsumerName = "connector-consumer";
+    private const string ConsumerName = "connector-consumer";
 
     private const string BearerPrefix = "Bearer ";
 

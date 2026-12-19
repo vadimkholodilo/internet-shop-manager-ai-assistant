@@ -28,9 +28,7 @@ builder.Services.AddSingleton(services => ConnectorOptions.From(services.GetRequ
 builder.Services.AddSingleton(services =>
 {
     var options = services.GetRequiredService<ConnectorOptions>();
-    // Short timeout and one retry, so a hanging shop becomes shop-unavailable well within 15 seconds (research R8).
-    return ShopClientFactory.CreateCatalogReadingClient(options.ShopType,
-        new ShopConnection(options.ShopUrl, options.ShopReadApiKey) { RequestTimeout = TimeSpan.FromSeconds(5), MaxRetries = 1 });
+    return ShopClientFactory.CreateCatalogReadingClient(options.ShopType, options.Shop);
 });
 
 builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = Problems.Customize);
@@ -49,7 +47,6 @@ builder.Services.AddOpenApi(ConnectorOpenApi.Configure);
 var app = builder.Build();
 
 // Bad configuration stops start-up here, with a message naming the variable, instead of failing every request later.
-_ = app.Services.GetRequiredService<ConnectorOptions>();
 _ = app.Services.GetRequiredService<ICatalogReadingClient>();
 
 app.UseExceptionHandler();
@@ -57,7 +54,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapOpenApi().AllowAnonymous();
-var v1 = app.MapGroup("/v1");
+var v1 = app.MapGroup(ApiVersion.V1);
 HealthEndpoints.Map(v1);
 CatalogEndpoints.Map(v1);
 

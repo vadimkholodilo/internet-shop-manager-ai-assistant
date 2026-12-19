@@ -72,7 +72,7 @@ public sealed class MyTests(ShopStack shop) : ShopTest(shop)
 ```
 
 `Api.TryUpsertProductAsync(...)` and the other `Try` methods return the status instead of failing, for tests of error
-cases. `ReadOnlyApi` is the catalog API with the read-only key. `Connector` is the connector, started in memory against
+cases; `Api.WithKey(ShopStack.ReadApiKey)` gives the catalog API with the read-only key. `Connector` is the connector, started in memory against
 the test shop with the read-only key, with typed calls (`ListProductsAsync`, `GetProductAsync`, `ReadPagesAsync`, ...).
 
 The catalog API cannot disable an item or put a product in a second category, and no such write path is added for

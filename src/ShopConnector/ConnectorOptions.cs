@@ -13,18 +13,18 @@ internal sealed class ConnectorOptions
     public const string ConnectorApiKeyVariable = "CONNECTOR_API_KEY";
     public const string ShopTypeVariable = "SHOP_TYPE";
 
-    private ConnectorOptions(Uri shopUrl, string shopReadApiKey, string connectorApiKey, ShopType shopType)
+    private ConnectorOptions(ShopConnection shop, string connectorApiKey, ShopType shopType)
     {
-        ShopUrl = shopUrl;
-        ShopReadApiKey = shopReadApiKey;
+        Shop = shop;
         ConnectorApiKey = connectorApiKey;
         ShopType = shopType;
     }
 
-    public Uri ShopUrl { get; }
-
-    /// <summary>The shop's read-only key. The connector never receives the loader's full key (research R13).</summary>
-    public string ShopReadApiKey { get; }
+    /// <summary>
+    /// The shop's address and read-only key. The connector never receives the loader's full key (research R13).
+    /// Short timeout and one retry, so a hanging shop becomes shop-unavailable well within 15 seconds (research R8).
+    /// </summary>
+    public ShopConnection Shop { get; }
 
     /// <summary>The key consumers send as a bearer token.</summary>
     public string ConnectorApiKey { get; }
@@ -34,12 +34,6 @@ internal sealed class ConnectorOptions
     /// <exception cref="InvalidOperationException">A value is missing, blank or invalid; the message names the variable.</exception>
     public static ConnectorOptions From(IConfiguration configuration)
     {
-        var url = Required(configuration, ShopUrlVariable);
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var shopUrl) || (shopUrl.Scheme != Uri.UriSchemeHttp && shopUrl.Scheme != Uri.UriSchemeHttps))
-        {
-            throw new InvalidOperationException($"{ShopUrlVariable} must be an absolute http or https address, got \"{url}\".");
-        }
-
         var typeName = configuration[ShopTypeVariable];
         var shopType = ShopType.Default;
         if (!string.IsNullOrWhiteSpace(typeName) && !ShopType.TryParse(typeName, out shopType))
@@ -48,7 +42,28 @@ internal sealed class ConnectorOptions
                 $"{ShopTypeVariable} \"{typeName}\" is not supported. Supported: {string.Join(", ", ShopType.SupportedNames)}.");
         }
 
-        return new ConnectorOptions(shopUrl, Key(configuration, ShopReadApiKeyVariable), Key(configuration, ConnectorApiKeyVariable), shopType);
+        return new ConnectorOptions(ShopConnectionFrom(configuration), Key(configuration, ConnectorApiKeyVariable), shopType);
+    }
+
+    // ShopConnection owns the rules for a shop address and key; this only names the variable that broke them.
+    private static ShopConnection ShopConnectionFrom(IConfiguration configuration)
+    {
+        var url = Required(configuration, ShopUrlVariable);
+        var key = Required(configuration, ShopReadApiKeyVariable);
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var shopUrl))
+        {
+            throw new InvalidOperationException($"{ShopUrlVariable} must be an absolute http or https address, got \"{url}\".");
+        }
+
+        try
+        {
+            return new ShopConnection(shopUrl, key) { RequestTimeout = TimeSpan.FromSeconds(5), MaxRetries = 1 };
+        }
+        catch (ArgumentException e)
+        {
+            var name = e.ParamName == "url" ? ShopUrlVariable : ShopReadApiKeyVariable;
+            throw new InvalidOperationException($"{name}: {e.Message}", e);
+        }
     }
 
     // A key travels in an Authorization header: a space or line break copied with it would break every call.

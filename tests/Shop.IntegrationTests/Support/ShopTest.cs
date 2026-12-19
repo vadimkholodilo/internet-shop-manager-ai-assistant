@@ -18,9 +18,6 @@ public abstract class ShopTest(ShopStack stack)
 {
     protected CatalogApi Api => stack.Api;
 
-    /// <summary>The catalog API with the read-only key (the connector's).</summary>
-    protected CatalogApi ReadOnlyApi => stack.ReadOnlyApi;
-
     /// <summary>The connector in memory, reading the test shop with the read-only key.</summary>
     protected Connector Connector => stack.Connector;
 
@@ -108,14 +105,7 @@ public abstract class ShopTest(ShopStack stack)
             .WithCommand("--file", "/data/sample-catalog.json", "--images-dir", "/data/images", "--url", "http://shop")
             .Build();
 
-        await loader.StartAsync();
-
-        for (var i = 0; i < 100 && loader.State != TestcontainersStates.Exited; i++)
-        {
-            await Task.Delay(100);
-        }
-
-        var (stdout, stderr) = await loader.GetLogsAsync();
-        return new LoaderRun(await loader.GetExitCodeAsync(), stdout, stderr);
+        var (exitCode, stdout, stderr) = await ShopStack.RunToExitAsync(loader, TimeSpan.FromSeconds(10));
+        return new LoaderRun(exitCode, stdout, stderr);
     }
 }

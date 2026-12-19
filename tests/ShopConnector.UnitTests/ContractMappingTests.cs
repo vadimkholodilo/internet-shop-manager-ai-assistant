@@ -3,7 +3,7 @@ using ShopConnector.Contract;
 
 namespace ShopConnector.UnitTests;
 
-/// <summary>How library values look in the contract: exact money, empty values never null, the shop's order kept.</summary>
+/// <summary>How library values look in the contract: exact money, the shop's order kept.</summary>
 public sealed class ContractMappingTests : UnitTest
 {
     private static readonly ProductView Full = new(
@@ -30,18 +30,6 @@ public sealed class ContractMappingTests : UnitTest
         Assert.Equal(["Тип подключения", "Время работы"], product.Attributes.Select(a => a.Name));
         Assert.Equal("http://shop.example/index.php?route=product/product&product_id=42", product.Url);
         Assert.Equal(["http://shop.example/image/main.jpg", "http://shop.example/image/second.jpg"], product.Images);
-    }
-
-    [Fact]
-    public void MissingDataIsEmptyNeverNull()
-    {
-        var product = (Full with { Brand = null!, Description = null!, Categories = null!, Attributes = null!, Images = null! }).ToContract();
-
-        Assert.Equal("", product.Brand);
-        Assert.Equal("", product.Description);
-        Assert.Empty(product.Categories);
-        Assert.Empty(product.Attributes);
-        Assert.Empty(product.Images);
     }
 
     [Fact]

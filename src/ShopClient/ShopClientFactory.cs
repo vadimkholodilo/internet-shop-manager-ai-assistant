@@ -11,30 +11,24 @@ public static class ShopClientFactory
 
     /// <exception cref="ArgumentNullException"><paramref name="connection"/> is null.</exception>
     /// <exception cref="UnsupportedShopException"><paramref name="type"/> is not supported or its client cannot load a catalog.</exception>
-    public static ICatalogLoadingClient CreateCatalogLoadingClient(ShopType type, ShopConnection connection)
-    {
-        var client = Create(type, connection);
-        if (client is ICatalogLoadingClient loading)
-        {
-            return loading;
-        }
-
-        client.Dispose();
-        throw new UnsupportedShopException($"The {type} shop does not support loading a catalog.");
-    }
+    public static ICatalogLoadingClient CreateCatalogLoadingClient(ShopType type, ShopConnection connection) =>
+        CreateAs<ICatalogLoadingClient>(type, connection, "loading a catalog");
 
     /// <exception cref="ArgumentNullException"><paramref name="connection"/> is null.</exception>
     /// <exception cref="UnsupportedShopException"><paramref name="type"/> is not supported or its client cannot read a catalog.</exception>
-    public static ICatalogReadingClient CreateCatalogReadingClient(ShopType type, ShopConnection connection)
+    public static ICatalogReadingClient CreateCatalogReadingClient(ShopType type, ShopConnection connection) =>
+        CreateAs<ICatalogReadingClient>(type, connection, "reading a catalog");
+
+    private static T CreateAs<T>(ShopType type, ShopConnection connection, string capability) where T : class
     {
         var client = Create(type, connection);
-        if (client is ICatalogReadingClient reading)
+        if (client is T capable)
         {
-            return reading;
+            return capable;
         }
 
         client.Dispose();
-        throw new UnsupportedShopException($"The {type} shop does not support reading a catalog.");
+        throw new UnsupportedShopException($"The {type} shop does not support {capability}.");
     }
 
     private static IShopClient Create(ShopType type, ShopConnection connection)

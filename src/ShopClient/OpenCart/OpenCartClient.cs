@@ -161,7 +161,7 @@ internal sealed class OpenCartClient : ICatalogLoadingClient, ICatalogReadingCli
         var list = await GetJsonAsync($"catalog-api/products?page={page}&limit={pageSize}&enabled_only=1",
             OpenCartJsonContext.Default.ProductListResponse, cancellationToken) ?? throw Unexpected("an empty product list");
 
-        return new ProductPage([.. (list.Items ?? []).Where(item => item.Enabled).Select(ToView)], list.Total);
+        return new ProductPage([.. (list.Items ?? []).Select(ToView)], list.Total);
     }
 
     public async Task<ProductView?> GetProductAsync(string sku, CancellationToken cancellationToken = default)

@@ -180,13 +180,14 @@ public sealed class CatalogApiTests(ShopStack shop) : ShopTest(shop)
     public async Task TheReadOnlyKeyReadsButEveryWriteWithItIsRefusedAndChangesNothing()
     {
         var product = await NewProductAsync();
+        using var readOnly = Api.WithKey(ShopStack.ReadApiKey);
 
-        Assert.True((await ReadOnlyApi.TryListProductsAsync()).Succeeded);
-        Assert.True((await ReadOnlyApi.TryListCategoriesAsync()).Succeeded);
+        Assert.True((await readOnly.TryListProductsAsync()).Succeeded);
+        Assert.True((await readOnly.TryListCategoriesAsync()).Succeeded);
         Assert.Equal(HttpStatusCode.Forbidden,
-            (await ReadOnlyApi.TryUpsertProductAsync(product.Sku, new ProductSpec(product.CategorySlug!, Price: 1m))).Status);
-        Assert.Equal(HttpStatusCode.Forbidden, (await ReadOnlyApi.TryUpsertCategoryAsync(NewSlug(), "Не должна появиться")).Status);
-        Assert.Equal(HttpStatusCode.Forbidden, await ReadOnlyApi.UploadImageAsync(product.Sku, "image/jpeg", await File.ReadAllBytesAsync(SampleImage)));
+            (await readOnly.TryUpsertProductAsync(product.Sku, new ProductSpec(product.CategorySlug!, Price: 1m))).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await readOnly.TryUpsertCategoryAsync(NewSlug(), "Не должна появиться")).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, await readOnly.UploadImageAsync(product.Sku, "image/jpeg", await File.ReadAllBytesAsync(SampleImage)));
 
         var unchanged = await Api.GetProductAsync(product.Sku);
         Assert.Equal(product.Price, unchanged.Price);

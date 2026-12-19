@@ -7,13 +7,16 @@ namespace ShopConnector.Endpoints;
 /// <summary>Health without a key: the connector's status and whether the shop answers now, never catalog data (FR-009).</summary>
 internal static class HealthEndpoints
 {
-    public const string Path = "/v1/health";
+    private const string Route = "/health";
+
+    /// <summary>The full path, for the container health check.</summary>
+    public const string Path = ApiVersion.V1 + Route;
 
     /// <summary>How long health waits for the shop (research R8).</summary>
     public static readonly TimeSpan ShopCheckTimeout = TimeSpan.FromSeconds(2);
 
     public static void Map(RouteGroupBuilder v1) =>
-        v1.MapGet("/health", CheckAsync)
+        v1.MapGet(Route, CheckAsync)
             .AllowAnonymous()
             .WithTags("Health")
             .WithName("Health")

@@ -552,12 +552,8 @@ class Api extends \Opencart\System\Engine\Controller {
             $brand = $this->decode((string)($manufacturer['name'] ?? ''));
         }
 
-        $attributes = [];
-        foreach ($model->getAttributes($id) as $attribute) {
-            $info = $this->admin('catalog/attribute')->getDescription((int)$attribute['attribute_id'], $this->language_id);
-            $text = $attribute['product_attribute_description'][$this->language_id]['text'] ?? '';
-            $attributes[$this->decode((string)($info['name'] ?? $attribute['attribute_id']))] = $this->decode($text);
-        }
+        $attribute_list = $this->attributeList($id);
+        $image_urls = $this->imageUrls($id, (string)$product['image']);
 
         return [
             'id' => $id,
@@ -567,29 +563,33 @@ class Api extends \Opencart\System\Engine\Controller {
             'category_slug' => $category_id ? $this->slugOfCategory($category_id) : null,
             'brand' => $brand,
             'description' => $this->decodeDescription((string)($descriptions[$this->language_id]['description'] ?? '')),
-            'attributes' => (object)$attributes,
+            'attributes' => (object)array_column($attribute_list, 'value', 'name'),
             'price' => (float)$product['price'],
             'quantity' => (int)$product['quantity'],
-            'image_url' => $product['image'] ? HTTP_SERVER . 'image/' . $product['image'] : null,
+            'image_url' => $product['image'] ? $this->imageUrl((string)$product['image']) : null,
             'enabled' => (int)$product['status'] === 1,
             // Non-HTML mode, so the link carries plain & instead of &amp;.
             'url' => $this->url->link('product/product', 'language=' . $this->config->get('config_language') . '&product_id=' . $id, true),
-            'image_urls' => $this->imageUrls($id, (string)$product['image']),
+            'image_urls' => $image_urls,
             'category_slugs' => $this->enabledCategorySlugs($category_ids),
-            'attribute_list' => $this->attributeList($id),
+            'attribute_list' => $attribute_list,
         ];
     }
 
     /** The main photo first, then the additional photos in their sort order; absolute like image_url. */
     private function imageUrls(int $product_id, string $main): array {
-        $urls = $main !== '' ? [HTTP_SERVER . 'image/' . $main] : [];
+        $urls = $main !== '' ? [$this->imageUrl($main)] : [];
         foreach ($this->admin('catalog/product')->getImages($product_id) as $image) {
             if ((string)$image['image'] !== '') {
-                $urls[] = HTTP_SERVER . 'image/' . $image['image'];
+                $urls[] = $this->imageUrl((string)$image['image']);
             }
         }
 
         return $urls;
+    }
+
+    private function imageUrl(string $path): string {
+        return HTTP_SERVER . 'image/' . $path;
     }
 
     /** Slugs of the product's enabled categories, ordered by category id. */

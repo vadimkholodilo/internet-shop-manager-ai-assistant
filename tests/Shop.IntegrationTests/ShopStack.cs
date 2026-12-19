@@ -34,9 +34,6 @@ public sealed class ShopStack : IAsyncLifetime
     /// <summary>The catalog API with the test shop's key.</summary>
     public CatalogApi Api { get; private set; } = null!;
 
-    /// <summary>The catalog API with the read-only key.</summary>
-    public CatalogApi ReadOnlyApi { get; private set; } = null!;
-
     /// <summary>The connector, in memory, reading this shop with the read-only key.</summary>
     public Connector Connector { get; private set; } = null!;
 
@@ -91,7 +88,6 @@ public sealed class ShopStack : IAsyncLifetime
 
         ShopUrl = new Uri($"http://{shop.Hostname}:{shop.GetMappedPublicPort(80)}/");
         Api = new CatalogApi(ShopUrl, ApiKey);
-        ReadOnlyApi = new CatalogApi(ShopUrl, ReadApiKey);
         Connector = new Connector(ShopUrl, ReadApiKey);
         Storefront = new Storefront(ShopUrl);
 
@@ -115,15 +111,23 @@ public sealed class ShopStack : IAsyncLifetime
     public async Task<(long ExitCode, string Output)> RunShopImageAloneAsync(IReadOnlyDictionary<string, string> environment)
     {
         await using var container = new ContainerBuilder(shopImage!).WithEnvironment(environment).Build();
+        var (exitCode, stdout, stderr) = await RunToExitAsync(container, TimeSpan.FromSeconds(30));
+        return (exitCode, stdout + stderr);
+    }
+
+    /// <summary>Starts a container that runs to completion and waits up to <paramref name="timeout"/> for it to exit.</summary>
+    public static async Task<(long ExitCode, string Stdout, string Stderr)> RunToExitAsync(IContainer container, TimeSpan timeout)
+    {
         await container.StartAsync();
 
-        for (var i = 0; i < 300 && container.State != TestcontainersStates.Exited; i++)
+        var deadline = DateTime.UtcNow + timeout;
+        while (container.State != TestcontainersStates.Exited && DateTime.UtcNow < deadline)
         {
             await Task.Delay(100);
         }
 
         var (stdout, stderr) = await container.GetLogsAsync();
-        return (await container.GetExitCodeAsync(), stdout + stderr);
+        return (await container.GetExitCodeAsync(), stdout, stderr);
     }
 
     private async Task WaitForStorefrontAsync()
@@ -152,7 +156,6 @@ public sealed class ShopStack : IAsyncLifetime
     public async Task DisposeAsync()
     {
         Api?.Dispose();
-        ReadOnlyApi?.Dispose();
         Connector?.Dispose();
         Storefront?.Dispose();
         if (shop is not null) { await shop.DisposeAsync(); }
