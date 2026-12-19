@@ -23,6 +23,13 @@ The assistant MUST integrate with an existing shop strictly through that shop's 
 Direct access to the shop's database is forbidden, including for loading test data. The project
 MUST NOT build its own shop.
 
+One exception: automated tests MAY write to the test shop's database, and only to prepare data
+that the shop's API, as used by the project, cannot create (for example disabling an item that a
+read-only component must not be able to disable). Such writes MUST live in the shared test
+helpers, MUST touch only data the test itself created, and MUST NOT be used to assert results,
+which are always checked through the API. Demo data MUST still be loaded only through the API,
+and product code MUST never access the shop's database.
+
 The assistant is not specific to any shop. Every operation on a shop MUST go through a shop
 connector that implements a shop-neutral contract, and only the connector MAY contain
 shop-specific code or call the shop's API. Integrating a new shop MUST require only a new
@@ -31,7 +38,8 @@ even when the current shop alone would not justify the abstraction.
 
 Rationale: real businesses already have a shop and will not replace it; API-only integration
 keeps the assistant portable and the shop safe, and a connector boundary keeps the assistant
-extensible to other shops.
+extensible to other shops. The test exception exists so that no write path is added to production
+only to make a scenario testable: such a path would widen what a compromised component could do.
 
 ### III. Grounded and Safe Assistant (NON-NEGOTIABLE)
 
@@ -162,4 +170,8 @@ added principles or materially expanded guidance, PATCH for clarifications and w
 reviews MUST verify compliance with the principles, with Principle III checked on every change
 that touches assistant behaviour.
 
-**Version**: 2.0.0 | **Ratified**: 2026-11-02 | **Last Amended**: 2026-12-19
+**Amendment 2.1.0 (2026-12-19)**: Principle II allows tests to write to the test shop's database to
+prepare data the API cannot create. Migration: spec 004 drops its "justified exception" for test
+database writes (they now comply); no other spec or plan is affected.
+
+**Version**: 2.1.0 | **Ratified**: 2026-11-02 | **Last Amended**: 2026-12-19

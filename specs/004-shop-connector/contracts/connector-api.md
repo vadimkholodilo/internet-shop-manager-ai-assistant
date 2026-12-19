@@ -41,14 +41,14 @@ All enabled categories, one response, no paging.
 
 Errors: `unauthorized`, `shop-unavailable`.
 
-### `GET /v1/products?cursor={cursor}&limit={limit}`
+### `GET /v1/products?page={page}&pageSize={pageSize}`
 
-Enabled products ordered by SKU, page by page.
+Enabled products, page by page, in a stable order (the order they were added to the shop).
 
 | Parameter | Default | Rules |
 |-----------|---------|-------|
-| `cursor` | none (first page) | The `nextCursor` of the previous page, passed unchanged |
-| `limit` | 100 | 1 to 500 |
+| `page` | 1 | 1 or more |
+| `pageSize` | 100 | 1 to 500 |
 
 ```json
 {
@@ -69,14 +69,17 @@ Enabled products ordered by SKU, page by page.
       "images": ["http://localhost:8080/image/catalog/products/wb-184522301.jpg"]
     }
   ],
-  "nextCursor": "djE6V0ItMTg0NTIyMzAx"
+  "page": 1,
+  "pageSize": 100,
+  "total": 100
 }
 ```
 
-`nextCursor` is `null` on the last page. A cursor means "after this SKU": it stays valid while the catalog changes,
-and products that exist for the whole read are returned exactly once.
+Read pages 1, 2, … until `page * pageSize >= total`. A page past the end answers `200` with empty `items`. New
+products come after existing ones, so a full read never repeats a product; a product removed during the read can shift
+the next one onto an already-read page, so one product can be missing from that read (it is back in the next one).
 
-Errors: `invalid-request` (bad `cursor` or `limit`), `unauthorized`, `shop-unavailable`.
+Errors: `invalid-request` (bad `page` or `pageSize`), `unauthorized`, `shop-unavailable`.
 
 ### `GET /v1/products/{sku}`
 
@@ -110,7 +113,7 @@ humans and may change. `traceId` appears on every problem and on the connector's
 
 | Type (page name) | Status | When | Extras |
 |------------------|--------|------|--------|
-| `invalid-request` | 400 | A query parameter is invalid | `errors: { "limit": ["Must be between 1 and 500."] }` |
+| `invalid-request` | 400 | A query parameter is invalid | `errors: { "pageSize": ["Must be between 1 and 500."] }` |
 | `unauthorized` | 401 | Missing or wrong key | `WWW-Authenticate: Bearer` |
 | `product-not-found` | 404 | Unknown or disabled SKU | `sku` |
 | `shop-unavailable` | 503 | The shop did not answer in time or refused the connector | `Retry-After: 5` |
@@ -120,4 +123,4 @@ humans and may change. `traceId` appears on every problem and on the connector's
 
 - Within `v1`, changes are additive only: new optional fields, new endpoints, new error types. Consumers ignore
   unknown fields.
-- Removing or changing a field, an error type URI or the meaning of the cursor needs `/v2`.
+- Removing or changing a field, an error type URI or the meaning of the paging parameters needs `/v2`.

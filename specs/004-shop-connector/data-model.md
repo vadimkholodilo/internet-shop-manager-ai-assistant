@@ -44,8 +44,10 @@ an unknown parent as top-level.
 
 | Field | Type | Rules |
 |-------|------|-------|
-| `items` | Product[] | At most `limit` products, ordered by SKU |
-| `nextCursor` | string or null | Opaque; null on the last page |
+| `items` | Product[] | At most `pageSize` products, in the shop's stable order (order of adding); empty past the last page |
+| `page` | integer | The requested page, 1 or more |
+| `pageSize` | integer | The requested page size, 1 to 500 |
+| `total` | integer | Products on sale at the time of this request; the last page is `ceil(total / pageSize)` |
 
 ### Health
 
@@ -74,11 +76,6 @@ an unknown parent as top-level.
 | `product-not-found` | 404 | `sku` |
 | `shop-unavailable` | 503 | `Retry-After` header (seconds) |
 
-### Cursor (internal encoding, opaque to consumers)
-
-`base64url("v1:" + lastSku)`, no padding. Decoding fails, or the prefix is not `v1:`, or the SKU is empty, gives
-`invalid-request` for `cursor`.
-
 ## Library types (`src/ShopClient`, shop-neutral, read side)
 
 | Type | Fields |
@@ -86,10 +83,10 @@ an unknown parent as top-level.
 | `CategoryView` | `Slug`, `Name`, `Parent` (string?) |
 | `ProductAttribute` | `Name`, `Value` |
 | `ProductView` | `Sku`, `Name`, `Brand`, `Categories` (slugs), `Description`, `Attributes` (`ProductAttribute` list), `Price` (decimal, rubles), `Quantity`, `Url` (Uri), `Images` (Uri list) |
-| `ProductPage` | `Items` (`ProductView` list), `HasMore` (bool) |
+| `ProductPage` | `Items` (`ProductView` list), `Total` (int, enabled products in the shop) |
 
-The connector maps `ProductView` to the contract Product (price to Money with two decimals, `Uri` to string) and builds
-the cursor from the last item when `HasMore` is true.
+The connector maps `ProductView` to the contract Product (price to Money with two decimals, `Uri` to string) and copies
+`page`, `pageSize` and `Total` into the contract page.
 
 ## Mapping from the OpenCart extension (inside the library's OpenCart client)
 
@@ -102,5 +99,5 @@ the cursor from the last item when `HasMore` is true.
 | `Price`, `Quantity` | `price`, `quantity` |
 | `Url` | `url` |
 | `Images` | `image_urls` |
-| enabled filter | `enabled`; the keyset listing returns enabled products only, a single read with `enabled: false` maps to null |
+| enabled filter | `enabled`; the listing with `enabled_only=1` returns enabled products only, a single read with `enabled: false` maps to null |
 | `CategoryView.Parent` | `parent_slug`; categories with `enabled: false` are dropped |

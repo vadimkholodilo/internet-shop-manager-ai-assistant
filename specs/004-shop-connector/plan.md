@@ -7,10 +7,11 @@
 ## Summary
 
 Add `src/ShopConnector`, a stateless ASP.NET Core minimal API (.NET 10, Native AOT) that exposes the shop's catalog as
-a shop-neutral contract: `GET /v1/health`, `GET /v1/categories`, `GET /v1/products` (keyset cursor on SKU) and
+a shop-neutral contract: `GET /v1/health`, `GET /v1/categories`, `GET /v1/products` (page number and page size) and
 `GET /v1/products/{sku}`. Every read goes to the shop through the shared library, which gains a reading contract
-(`ICatalogReadingClient`) implemented by the OpenCart client. The OpenCart extension gains additive fields and a keyset
-listing (enabled products only, storefront link, all photos, enabled category slugs, ordered attributes); no new
+(`ICatalogReadingClient`) implemented by the OpenCart client. The OpenCart extension gains additive fields and two
+options on its existing paged listing (page size, enabled only; plus storefront link, all photos, enabled category
+slugs, ordered attributes); no new
 write operations. The connector uses a new read-only shop key (`SHOP_READ_API_KEY`); the extension refuses writes made
 with it, so a compromised connector cannot change the catalog (research R13). Errors are RFC 9457 Problem Details with type URIs pointing to pages in `docs/connector/errors/`.
 The OpenAPI document is generated from code, committed at `contracts/shop-connector.v1.json` and guarded by a drift
@@ -40,8 +41,8 @@ connector container's health.
 **Constraints**: no catalog storage or cache; reads always live; AOT and trim compatible (no reflection JSON);
 shop-neutral contract; extension changes additive only (loader unchanged); private network only
 
-**Scale/Scope**: 4 endpoints, 1 new service project, 1 new test project, 1 renamed test project, about 6 new library
-types, 5 error pages, extension changes in one controller
+**Scale/Scope**: 4 endpoints, 1 new service project, 1 new test project, 1 renamed test project, about 5 new library
+types, 4 error pages, extension changes in one controller
 
 ## Constitution Check
 
@@ -50,7 +51,7 @@ types, 5 error pages, extension changes in one controller
 | Principle | Check | Status |
 |-----------|-------|--------|
 | I. .NET for the shop side, Python for AI | Connector, library and tests are .NET; no AI code in this feature. The contract to future consumers is a committed OpenAPI file. | Pass |
-| II. Integrate, never replace | Connector reads only through the library and the extension; all OpenCart specifics stay in the library's OpenCart client and the extension. One justified test-only exception: integration tests disable items in the test database (research R14, Complexity Tracking). | Pass with justified exception |
+| II. Integrate, never replace | Connector reads only through the library and the extension; all OpenCart specifics stay in the library's OpenCart client and the extension. Integration tests write to the test database only to prepare data the API cannot create, in `ShopTest` helpers, for items they created, never to assert (the test exception in Principle II, v2.1.0; research R14). | Pass |
 | III. Grounded and safe assistant | Single-product read is always live and never falls back to stale data, so the assistant can quote real prices (FR-004, FR-013). | Pass |
 | IV. Human in the loop | Not affected. | N/A |
 | V. Test-first with AI evaluations | Unit tests for logic without a shop, integration tests against the real shop, no stand-ins, each scenario once, shared helpers in `UnitTest`/`ShopTest`. No AI behaviour yet, so no evaluations. | Pass |
@@ -69,7 +70,7 @@ behaviour is untouched (checked by the existing loader tests).
 ```text
 specs/004-shop-connector/
 ├── plan.md              # This file
-├── research.md          # Decisions R1–R12
+├── research.md          # Decisions R1–R14
 ├── data-model.md        # Contract, library and mapping shapes
 ├── quickstart.md        # End-to-end validation
 ├── contracts/
@@ -108,16 +109,16 @@ src/ShopConnector/                # NEW ASP.NET Core minimal API, Native AOT
 ├── Endpoints/CatalogEndpoints.cs # /v1/categories, /v1/products, /v1/products/{sku}
 ├── Endpoints/HealthEndpoints.cs  # /v1/health
 ├── Contract/                     # contract DTOs (Product, Money, Category, ProductPage, Health) + JSON context
-├── Cursor.cs                     # v1 cursor encode/decode
+├── Paging.cs                     # page and pageSize parsing and checks
 ├── Problems.cs                   # problem type URIs and builders
 ├── ApiKeyFilter.cs               # bearer key check
 └── Dockerfile
 
-shop/extension/ai_assistant/catalog/controller/api.php   # keyset listing, new read fields, read-only key (no new writes)
+shop/extension/ai_assistant/catalog/controller/api.php   # paged listing options, new read fields, read-only key (no new writes)
 specs/001-test-shop/contracts/catalog-endpoint.md         # documents the extension additions
 
 tests/
-├── ShopConnector.UnitTests/      # NEW Support/UnitTest.cs; cursor, mapping, problems, auth, contract drift, unreachable shop
+├── ShopConnector.UnitTests/      # NEW Support/UnitTest.cs; paging checks, mapping, problems, auth, contract drift, unreachable shop
 ├── ShopClient.UnitTests/         # + reading error mapping (scripted HTTP)
 └── Shop.IntegrationTests/        # RENAMED from ShopLoader.IntegrationTests
     ├── Connector/                # NEW connector tests against the real shop
@@ -133,12 +134,11 @@ InternetShop.slnx, README.md, CLAUDE.md, tests/README.md   # updated structure
 ```
 
 **Structure Decision**: one new service project beside the loader under `src/`, sharing `src/ShopClient`; contract
-files at the repository root so both languages see them; tests follow the existing split by "does it need the shop".
+files at the repository root so consumers in any language see them; tests follow the existing split by "does it need the shop".
 
 ## Complexity Tracking
 
 | Addition | Why Needed | Simpler Alternative Rejected Because |
 |----------|------------|-------------------------------------|
 | Rename `ShopLoader.IntegrationTests` to `Shop.IntegrationTests` | It is the single project owning the real shop (spec 002) and now covers the connector too | A second integration project would duplicate the shop containers; keeping the old name misleads every later feature |
-| Integration tests set `status = 0` in the test shop's database (exception to Principle II "including for loading test data") | Tests must disable products and categories; the assistant must never have a write path to the catalog (research R14) | An `enabled` field on the extension's upserts would add a production write path only for tests, which a compromised component could abuse |
 | New reading contract in the library | The connector must not depend on catalog loading, and the shop-specific mapping belongs in the library (Principle II) | Calling the extension from the connector directly would put OpenCart code in the connector |

@@ -10,7 +10,7 @@
 catalog to other services through a shop-neutral, version-controlled HTTP contract. It is the only component that talks
 to the shop's API, using the existing ShopClient library. Stateless: no connector database, no versions, no events, no
 RabbitMQ, no webhooks; consumers do a periodic full pull and compare content hashes themselves. Endpoints: health,
-categories, paged products ordered by SKU, one product by SKU; every endpoint reads the shop live, no cache. Errors use
+categories, paged products, one product by SKU; every endpoint reads the shop live, no cache. Errors use
 RFC 9457 Problem Details. Out of scope: orders, the catalog search service, loader changes, connector state."
 
 ## Scope
@@ -47,7 +47,13 @@ once" read; supporting a shop other than OpenCart.
   list of category slugs.
 - Q: Should the connector be able to change the catalog in the shop if it were compromised? → A: No. The shop's catalog
   API gets a separate read-only key for the connector; writes with it are refused. No write path is added for tests:
-  they disable items in the test database instead (a test-only exception).
+  they disable items in the test database instead (the test exception in constitution Principle II).
+- Q: May tests write to the shop's database directly? → A: Only in tests, and only to prepare data that cannot be
+  created through the shop's catalog API (for example disabling an item or adding a product to a second category),
+  because the connector is read-only and no write path is added for tests. Product code never touches the database.
+- Q: Cursor or page numbers for the product listing? → A: Page numbers, as the shop's catalog API already pages, at
+  least for now. The known cost (a product removed during a full read can shift the next one past the reader) is
+  accepted; a cursor can be added later.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -67,7 +73,7 @@ compare the result with the seeded catalog file: every sold product appears exac
 **Acceptance Scenarios**:
 
 1. **Given** the seeded shop, **When** a consumer pages through the products to the end, **Then** it receives every
-   product on sale exactly once, ordered by SKU, and the last page says there are no more pages.
+   product on sale exactly once, in a stable order, and the total tells it when there are no more pages.
 2. **Given** the seeded shop, **When** a consumer reads the categories, **Then** it receives every category with its
    parent, in one response.
 3. **Given** a product with a price, stock, characteristics and a photo, **When** it is read, **Then** the response
@@ -105,7 +111,7 @@ A consumer developer handles every failure the same way, in the standard error f
 understands, and finds what each error means in the repository. Only services holding the connector's key can read the
 catalog.
 
-**Why this priority**: Consumers are written in another language by the same developer later; a standard format and
+**Why this priority**: Consumers may be written in another language by the same developer later; a standard format and
 written error docs keep both sides simple.
 
 **Independent Test**: Send a request without a key, with a bad page size, for an unknown SKU and with the shop stopped;
@@ -115,7 +121,7 @@ each answer is a standard error document with a stable type that links to its de
 
 1. **Given** a request without the key or with a wrong key, **When** it is sent to any catalog endpoint, **Then** it is
    rejected as unauthorized and no catalog data is returned.
-2. **Given** an invalid page size or cursor, **When** products are listed, **Then** the answer is "invalid request"
+2. **Given** an invalid page number or page size, **When** products are listed, **Then** the answer is "invalid request"
    listing each invalid parameter.
 3. **Given** any error answer, **When** it is inspected, **Then** it has a stable type identifier, a human-readable
    title, the status, and a trace identifier that also appears in the connector's logs.
@@ -152,9 +158,10 @@ from the local machine with the development override.
 - A product belongs to several categories in the shop: the contract reports all of them as a list of category slugs.
 - A category is disabled in the shop: it is not listed, and its slug is left out of products' category lists. A product
   on sale in a disabled category is still listed (with an empty category list if it has no other category).
-- The catalog changes while a consumer is paging: no product that exists for the whole read is skipped or repeated
-  because of products added or removed elsewhere in the order.
-- A cursor from an earlier read is reused later: it still means "products after this point", not a stale page number.
+- The catalog changes while a consumer is paging: a product added during the read comes after all existing ones, so
+  nothing is repeated; a product removed or disabled before the current page shifts later products back by one, so
+  one product can be missed in that read and comes back in the next full read (accepted for now, see Clarifications).
+- A page past the last one is requested: the answer is an empty page with the current total, not an error.
 - The shop answers slowly: a read waits at most a bounded time, then answers "shop unavailable".
 - SKUs contain characters that are special in addresses: reading such a product by SKU works.
 
@@ -171,10 +178,11 @@ from the local machine with the development override.
   page; read one product by SKU.
 - **FR-004**: Every catalog operation MUST read the shop at the time of the request. The connector MUST NOT store,
   cache or keep any catalog data between requests, and MUST NOT answer from earlier data when the shop is unavailable.
-- **FR-005**: The product listing MUST be ordered by SKU and paged with an opaque cursor: a consumer passes the cursor
-  from the previous page to get the next one, and the last page has no cursor. The page size MUST be chosen by the
-  consumer within limits (default 100, at most 500). The cursor MUST mean "after this SKU", so concurrent changes
-  elsewhere in the catalog never cause a product that exists throughout the read to be skipped or repeated.
+- **FR-005**: The product listing MUST be paged by page number (starting at 1) and page size, using the paging the
+  shop's catalog API already offers. The page size MUST be chosen by the consumer within limits (default 100, at most
+  500). Each page MUST state the total number of products on sale, so a consumer knows when it has read them all. The
+  order MUST be stable between reads of an unchanged catalog, and products added to the shop MUST come after existing
+  ones.
 - **FR-006**: The category listing MUST return all categories that are enabled in the shop in one response, each with
   its slug, name and parent slug (none for a top-level category).
 - **FR-007**: A product MUST carry: SKU, name, brand, the slugs of all its enabled categories (a list), description, characteristics as an ordered list of
@@ -198,7 +206,8 @@ from the local machine with the development override.
 - **FR-013**: A shop that does not answer within a bounded time, or that the shop client reports as unavailable, MUST
   produce "shop unavailable"; a shop failure MUST never surface as a successful answer with partial data.
 - **FR-014**: The shop's catalog API extension MUST provide what the contract needs and does not provide today:
-  listing products ordered by SKU after a given SKU, exclusion of disabled products and categories, the storefront page
+  a page size for its existing paged product listing, a filter that leaves disabled products out of that listing and
+  its total, exclusion of disabled categories, the storefront page
   link and all photo links of a product. Its existing behaviour used by the loader MUST keep working unchanged.
 - **FR-015**: The shared shop client library MUST offer the catalog reads the connector needs through its shop-neutral
   contracts, with OpenCart as the implementation, following the library's existing rules (retries, input checks, one
@@ -206,9 +215,10 @@ from the local machine with the development override.
 - **FR-016**: The connector MUST run in a container started by the existing single command, after the shop is ready,
   with a container health check; the development override MUST expose its port; the default configuration MUST NOT
   depend on the override.
-- **FR-017**: Tests MUST follow the constitution: logic that needs no shop (mapping, cursor handling, error mapping) in
+- **FR-017**: Tests MUST follow the constitution: logic that needs no shop (mapping, paging parameter checks, error mapping) in
   unit tests; behaviour that involves the shop (each operation, disabled products, a stopped shop, contract conformance)
-  in integration tests against the real shop; no stand-ins for the shop; each scenario covered once.
+  in integration tests against the real shop; no stand-ins for the shop; each scenario covered once. Tests MAY write
+  to the test shop's database only to prepare data the catalog API cannot create (see Clarifications).
 - **FR-018**: The repository MUST document the connector: what it is for, its operations, how to call it, its error
   pages, and how to support another shop.
 - **FR-019**: The connector MUST NOT be able to change anything in the shop. It MUST use a read-only shop key, separate
@@ -221,7 +231,7 @@ from the local machine with the development override.
 - **Product (contract)**: a shop-neutral description of a product on sale: SKU (stable key), name, brand, category slugs,
   description, ordered characteristics, price with currency, stock, storefront link, photo links.
 - **Category (contract)**: slug (stable key), name, parent slug.
-- **Products page**: a list of products plus the cursor for the next page, or none on the last page.
+- **Products page**: a list of products plus the page number, the page size and the total number of products on sale.
 - **Problem**: the standard error document: type, title, status, detail, trace identifier, and error-specific fields
   (for example the SKU).
 - **Health**: the connector's status and the shop's reachability.

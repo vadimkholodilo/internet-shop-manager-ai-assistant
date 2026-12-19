@@ -32,6 +32,6 @@
 ## Notes
 
 - The feature is an internal service whose users are developers, so the spec names the contract-level decisions the
-  user already made (version prefix, bearer key, RFC 9457 Problem Details, cursor paging). These are the requirements
+  user already made (version prefix, bearer key, RFC 9457 Problem Details, page-number paging). These are the requirements
   of the contract, not implementation choices; frameworks and code structure are left to the plan. The .NET stack is
   stated only as a constitution consequence in Assumptions.

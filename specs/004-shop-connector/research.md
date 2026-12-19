@@ -17,8 +17,8 @@ in the spec's Scope and Clarifications; they are not repeated here.
 ## R2. Where the published contract lives and how it is kept in sync
 
 - **Decision**: code first. The service generates its OpenAPI document with `Microsoft.AspNetCore.OpenApi` and serves
-  it at `/openapi/v1.json`. A copy is committed at `contracts/shop-connector.v1.json` (repository root, next to code in
-  both languages). A unit test starts the app in memory (no shop needed), fetches the document and fails if it differs
+  it at `/openapi/v1.json`. A copy is committed at `contracts/shop-connector.v1.json` (repository root, where consumers
+  in any language find it). A unit test starts the app in memory (no shop needed), fetches the document and fails if it differs
   from the committed file; run with `UPDATE_CONTRACT=1` it rewrites the file instead. The `tests` check therefore fails
   on any drift (SC-006).
 - **Rationale**: one source of truth (the code), a reviewable file any consumer can generate a client from, and no
@@ -50,24 +50,31 @@ in the spec's Scope and Clarifications; they are not repeated here.
 - **Alternatives**: the ASP.NET authentication handler pipeline (more code for one static key); no key at all on the
   private network (cheap now, but the key costs little and keeps a misconfigured port from leaking the catalog).
 
-## R5. Paging and the cursor
+## R5. Paging
 
-- **Decision**: keyset paging on SKU. The cursor is the last SKU of a page, base64url-encoded with a `v1:` prefix
-  (opaque to consumers, versionable). The connector asks the shop for `limit + 1` products after that SKU; if it gets
-  more than `limit`, it returns `limit` items and a cursor, otherwise no cursor. Limits: default 100, 1 to 500. An
-  undecodable cursor or an out-of-range limit answers `invalid-request` naming the parameter.
-- **Rationale**: "after this SKU" cannot skip or repeat a product that exists throughout the read, whatever is added or
-  removed elsewhere (FR-005); a page number can. The `limit + 1` probe avoids a trailing empty page.
-- **Ordering note**: the order is the shop's ordering of SKUs (case-insensitive in OpenCart, which also treats SKUs as
-  case-insensitive keys). Consumers rely only on the order being stable, not on a particular collation.
+- **Decision**: page numbers, passed through to the extension's existing paged listing (user decision, at least for
+  now). `GET /v1/products?page=<n>&pageSize=<m>`: `page` 1 or more (default 1), `pageSize` 1 to 500 (default 100).
+  The answer carries `items`, `page`, `pageSize` and `total` (enabled products). A page past the end is an empty page
+  with the total, not an error. A parameter that is not a whole number or is out of range answers `invalid-request` naming it.
+- **Order**: the extension's existing order, `product_id` ascending (OpenCart's auto-increment primary key, so new
+  products come last and the query uses the primary key). Not by SKU: `model` has no index in OpenCart.
+- **Rationale**: the shop already pages this way, so the connector adds no paging logic of its own and the extension
+  only gains a page size and an enabled-only filter. Simplest thing that works for a periodic full pull (Principle VII).
+- **Known cost**: offset paging is not stable under removals: a product disabled or deleted before the current page
+  shifts later products back by one, so one product can be missed in that full read (it returns in the next one).
+  Additions cannot cause repeats, because new products sort last. Consumers comparing content should not treat one
+  missing read as a deletion if that matters to them; the connector documents this.
+- **Alternatives**: keyset cursor on `product_id` (no skips; possible later as an additive `v1` parameter or `v2`);
+  keyset on SKU (rejected: `model` is not indexed or unique in OpenCart).
 
 ## R6. What the OpenCart extension adds (FR-014)
 
 All changes are additive; the loader's requests and the existing representation fields are unchanged.
 
-- **Keyset listing**: `GET /catalog-api/products?after=<sku>&limit=<n>` (limit 1 to 1000) returns enabled products
-  only, ordered by SKU, as `{ "items": [...] }`. Without `after`/`limit` the existing `?page=n` listing is unchanged
-  (the test helpers and the smoke test use it).
+- **Paged listing options**: the existing `GET /catalog-api/products?page=<n>` gains two optional parameters:
+  `limit` (1 to 1000, else `400`; default 50, today's page size) and `enabled_only=1` (leave disabled products out of
+  both `items` and `total`). Without them the listing is unchanged (the loader's tests, the test helpers and the smoke
+  test use it).
 - **New product fields**: `enabled` (status), `url` (storefront page, absolute, built with the shop's URL builder in
   non-HTML mode so `&` is not escaped), `image_urls` (main photo first, then additional photos by sort order),
   `category_slugs` (slugs of the product's enabled categories, ordered by category id), `attribute_list` (ordered
@@ -80,8 +87,8 @@ All changes are additive; the loader's requests and the existing representation 
 
 ## R7. Shop client library: a reading contract
 
-- **Decision**: add `ICatalogReadingClient : IShopClient` with `ListCategoriesAsync`, `ListProductsAsync(afterSku,
-  limit)` and `GetProductAsync(sku)` (returns null for an unknown or disabled product), new read types (`CategoryView`,
+- **Decision**: add `ICatalogReadingClient : IShopClient` with `ListCategoriesAsync`, `ListProductsAsync(page,
+  pageSize)` and `GetProductAsync(sku)` (returns null for an unknown or disabled product), new read types (`CategoryView`,
   `ProductView`, `ProductAttribute`, `ProductPage`) and `ShopClientFactory.CreateCatalogReadingClient`. The OpenCart
   client implements it; disabled categories are filtered in the client. Reads reuse the library's retry and failure
   rules (`ShopUnavailableException` when the shop cannot be used).
@@ -120,11 +127,13 @@ All changes are additive; the loader's requests and the existing representation 
     README): it is the one project that owns the real shop (spec 002) and now tests the loader, the client and the
     connector. Connector tests go in a `Connector/` folder and run the connector in memory with
     `WebApplicationFactory`, pointed at the shared `ShopStack`.
-  - New `tests/ShopConnector.UnitTests`: cursor encoding, mapping of library types to contract types (price format,
+  - New `tests/ShopConnector.UnitTests`: paging parameter checks, mapping of library types to contract types (price format,
     empty fields), problem mapping, authentication, the contract drift test (R2), the shop-unavailable path (connector
     pointed at an address where nothing listens: no shop involved, so it is a unit test).
-  - Reading-client error mapping without a shop (404 to null, 503 to `ShopUnavailableException`) joins the existing
-    scripted-HTTP tests in `ShopClient.UnitTests`; reading against the real shop goes in `Shop.IntegrationTests`.
+  - Reading-client retry and failure mapping without a shop (503 after retries to `ShopUnavailableException`) joins
+    the existing scripted-HTTP tests in `ShopClient.UnitTests`, the accepted exception for answers the real shop cannot
+    give on demand; everything the real shop can do (404 to null, disabled to null) is tested against it in
+    `Shop.IntegrationTests`.
 - **Rationale**: Principle V: each scenario once, at the level that proves most; no stand-in for the shop (the
   unreachable-address case is a real failure, not a stand-in). A misnamed integration project would mislead every
   later feature, and renaming now is mechanical.
@@ -147,15 +156,19 @@ All changes are additive; the loader's requests and the existing representation 
   the storefront anyway.
 - **Alternatives**: one shared key (the gap above); per-operation scopes or tokens (more than two fixed roles need).
 
-## R14. How tests disable products and categories
+## R14. How tests prepare data the catalog API cannot create
 
-- **Decision**: integration tests set `status = 0` directly in the shop's database (`oc_product`, `oc_category`),
-  through `ShopStack`, which runs the `mariadb` client inside the test database container. Only the test helpers
-  `DisableProductAsync` / `DisableCategoryAsync` in `ShopTest` do this, and only for items the test created.
+- **Decision**: integration tests write directly to the test shop's database, but only to prepare data that the catalog
+  API cannot create (user decision): `status = 0` in `oc_product` / `oc_category` to disable an item, and a row in
+  `oc_product_to_category` to put a product in a second category (the API's upsert takes one category). This goes
+  through `ShopStack`, which runs the `mariadb` client inside the test database container. Only the helpers
+  `DisableProductAsync`, `DisableCategoryAsync` and `AddProductToCategoryAsync` in `ShopTest` do this, and only for
+  items the test created. Tests never read results from the database; they assert through the API and the connector.
 - **Rationale**: the assistant must never be able to change the catalog. A write path added only for tests (an
   `enabled` field on the extension's upserts) would exist in production too and widen what a compromised component
   could do. Tests touching the test database is the lesser evil: it exists only in test containers.
-- **Constitution**: Principle II forbids database access "including for loading test data". This is a justified,
-  test-only exception recorded in the plan's Complexity Tracking; product code still never touches the database.
+- **Constitution**: allowed by the test exception in Principle II (v2.1.0): tests may write to the test database only
+  to prepare data the API cannot create. Product code never touches the database, and the demo data is still loaded
+  only through the API.
 - **Alternatives**: an `enabled` field on the extension's upserts (rejected by the user for the reason above);
   driving the OpenCart admin UI from tests (slow and brittle).
