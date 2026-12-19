@@ -17,7 +17,12 @@ var builder = WebApplication.CreateSlimBuilder(args);
 builder.Logging.ClearProviders();
 builder.Logging.AddJsonConsole(options => options.IncludeScopes = true);
 
-builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.TypeInfoResolverChain.Insert(0, ConnectorJsonContext.Default));
+builder.Services.ConfigureHttpJsonOptions(options =>
+{
+    options.SerializerOptions.TypeInfoResolverChain.Insert(0, ConnectorJsonContext.Default);
+    // Numbers are numbers: the web default also accepts them as strings, which would make the contract say "integer or string".
+    options.SerializerOptions.NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.Strict;
+});
 
 builder.Services.AddSingleton(services => ConnectorOptions.From(services.GetRequiredService<IConfiguration>()));
 builder.Services.AddSingleton(services =>

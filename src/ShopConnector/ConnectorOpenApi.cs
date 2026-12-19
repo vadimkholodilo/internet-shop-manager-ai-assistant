@@ -18,6 +18,8 @@ internal static class ConnectorOpenApi
                 Version = "v1",
                 Description = "Shop-neutral, read-only access to the shop's catalog. Errors are RFC 9457 Problem Details whose type links to docs/connector/errors/.",
             };
+            // The address depends on where the document is generated; consumers know where their connector runs.
+            document.Servers = [];
             document.Components ??= new OpenApiComponents();
             document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
             document.Components.SecuritySchemes[SecuritySchemeName] = new OpenApiSecurityScheme

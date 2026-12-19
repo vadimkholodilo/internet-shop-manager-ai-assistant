@@ -8,6 +8,7 @@ All project rules (stack, shop integration, safety, language, IaC, testing, PR w
 
 ## Workflow
 
-Spec Kit, one feature per directory in `specs/`, one feature at a time. Features so far: `001-test-shop`
-and `002-shared-shop-client` (the shop client library in `src/ShopClient`); the AI assistant feature
-comes next. The required PR check is defined in `.github/workflows/pull-request.yml`.
+Spec Kit, one feature per directory in `specs/`, one feature at a time. Features so far: `001-test-shop`,
+`002-shared-shop-client` (the shop client library in `src/ShopClient`), `003-real-demo-catalog` and `004-shop-connector`
+(the read-only, shop-neutral catalog service in `src/ShopConnector`, docs in `docs/connector/`); the catalog search
+service comes next. The required PR check is defined in `.github/workflows/pull-request.yml`.

@@ -17,6 +17,7 @@ public sealed class ComposeConfigTests
         };
         start.Environment["SHOP_PORT"] = "18080";
         start.Environment["SHOP_DB_PORT"] = "13306";
+        start.Environment["CONNECTOR_PORT"] = "18081";
 
         using var process = Process.Start(start)!;
         var output = process.StandardOutput.ReadToEnd();
@@ -60,6 +61,40 @@ public sealed class ComposeConfigTests
         Assert.NotEmpty(ports);
         Assert.All(ports, port => Assert.Equal("127.0.0.1", port["host_ip"]!.GetValue<string>()));
     }
+
+    [Fact]
+    public void DefaultConfigurationRunsTheConnectorPrivatelyWithAHealthCheckAfterTheShopIsHealthy()
+    {
+        var config = Config("docker-compose.yml");
+
+        var connector = config["services"]!["connector"]!;
+        Assert.Empty(PublishedPorts(config, "connector"));
+        Assert.NotNull(connector["healthcheck"]?["test"]);
+        Assert.Equal("service_healthy", connector["depends_on"]!["shop"]!["condition"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void DevelopmentOverridePublishesTheConnectorOnThisMachineOnly()
+    {
+        var config = Config("docker-compose.yml", "docker-compose.dev.yml");
+
+        var port = Assert.Single(Ports(config, "connector"));
+        Assert.Equal("18081", port["published"]!.GetValue<string>());
+        Assert.Equal("127.0.0.1", port["host_ip"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void TheConnectorGetsOnlyTheReadOnlyShopKey()
+    {
+        var connector = Config("docker-compose.yml")["services"]!["connector"]!["environment"]!.AsObject();
+
+        Assert.True(connector.ContainsKey("SHOP_READ_API_KEY"));
+        Assert.False(connector.ContainsKey("SHOP_API_KEY"));
+    }
+
+    [Fact]
+    public void TheDefaultConfigurationDoesNotReferenceTheOverride() =>
+        Assert.DoesNotContain("docker-compose.dev.yml", File.ReadAllText(Path.Combine(Repository.Root, "docker-compose.yml")));
 
     [Fact]
     public void DefaultConfigurationRunsTheLoaderAfterTheShopIsHealthy()

@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace ShopConnector.Contract;
@@ -54,7 +53,7 @@ public sealed record ProductPage(IReadOnlyList<Product> Items, int Page, int Pag
 public sealed record Health(string Status, string Shop);
 
 // Source-generated, camelCase: no reflection (Native AOT). string is listed for the problem documents' extensions.
-[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(Product))]
 [JsonSerializable(typeof(CategoryList))]
 [JsonSerializable(typeof(ProductPage))]

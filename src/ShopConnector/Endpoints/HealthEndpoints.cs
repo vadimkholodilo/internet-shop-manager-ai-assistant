@@ -15,6 +15,7 @@ internal static class HealthEndpoints
     public static void Map(RouteGroupBuilder v1) =>
         v1.MapGet("/health", CheckAsync)
             .AllowAnonymous()
+            .WithTags("Health")
             .WithName("Health")
             .WithSummary("The connector's status and whether the shop answers. Always 200 while the connector runs.");
 

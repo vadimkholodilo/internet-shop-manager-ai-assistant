@@ -10,13 +10,15 @@ internal static class CatalogEndpoints
 {
     public static void Map(RouteGroupBuilder v1)
     {
-        v1.MapGet("/categories", ListCategoriesAsync)
+        var catalog = v1.MapGroup("").WithTags("Catalog");
+
+        catalog.MapGet("/categories", ListCategoriesAsync)
             .WithName("ListCategories")
             .WithSummary("All enabled categories, in one response.")
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
-        v1.MapGet("/products", ListProductsAsync)
+        catalog.MapGet("/products", ListProductsAsync)
             .WithName("ListProducts")
             .WithSummary("Products on sale, page by page, in the order they were added to the shop.")
             .WithDescription("Read pages 1, 2, … until page * pageSize >= total. A product removed or re-enabled during a full read can make one product missing or appear twice in that read; match products by sku.")
@@ -24,7 +26,7 @@ internal static class CatalogEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
-        v1.MapGet("/products/{sku}", GetProductAsync)
+        catalog.MapGet("/products/{sku}", GetProductAsync)
             .WithName("GetProduct")
             .WithSummary("One product on sale, read from the shop now. Use it before quoting a price.")
             .ProducesProblem(StatusCodes.Status401Unauthorized)

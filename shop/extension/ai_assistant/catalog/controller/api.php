@@ -105,9 +105,12 @@ class Api extends \Opencart\System\Engine\Controller {
         return null;
     }
 
-    /** The decoded segments of the requested path: resource, key, optional sub-resource. */
+    /**
+     * The decoded segments of the requested path: resource, key, optional sub-resource. Read from $_GET, not from
+     * $this->request: OpenCart HTML-escapes and trims every request value, which would turn a SKU's "&" into "&amp;".
+     */
     private function pathParts(): array {
-        $parts = array_values(array_filter(explode('/', trim((string)($this->request->get['api_path'] ?? ''), '/')), 'strlen'));
+        $parts = array_values(array_filter(explode('/', trim((string)($_GET['api_path'] ?? ''), '/')), 'strlen'));
         return array_map('rawurldecode', $parts);
     }
 
