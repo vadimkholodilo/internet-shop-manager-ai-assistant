@@ -1,6 +1,6 @@
 using System.Net;
 
-namespace ShopLoader.IntegrationTests;
+namespace Shop.IntegrationTests;
 
 /// <summary>What the public storefront serves: catalog text must not become markup, and internal files must stay private.</summary>
 public sealed class StorefrontSecurityTests(ShopStack shop) : ShopTest(shop)

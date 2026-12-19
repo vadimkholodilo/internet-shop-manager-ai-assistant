@@ -12,7 +12,7 @@ namespace ShopClient.OpenCart;
 /// The only class that knows about OpenCart. It talks to the catalog API extension
 /// (specs/001-test-shop/contracts/catalog-endpoint.md) and never to the shop's database.
 /// </summary>
-internal sealed class OpenCartClient : ICatalogLoadingClient
+internal sealed class OpenCartClient : ICatalogLoadingClient, ICatalogReadingClient
 {
     private static readonly TimeSpan PauseBetweenReadinessChecks = TimeSpan.FromSeconds(3);
 
@@ -132,6 +132,104 @@ internal sealed class OpenCartClient : ICatalogLoadingClient
             await EnsureSuccessAsync(response, attempts, cancellationToken);
         }
     }
+
+    // ----------------------------------------------------------------------------------- reading (spec 004)
+
+    public async Task<IReadOnlyList<CategoryView>> ListCategoriesAsync(CancellationToken cancellationToken = default)
+    {
+        // The extension pages categories by 50; read pages until every category it counted has been seen.
+        var categories = new List<CategoryView>();
+        var seen = 0;
+        for (var page = 1; ; page++)
+        {
+            var list = await GetJsonAsync($"catalog-api/categories?page={page}", OpenCartJsonContext.Default.CategoryListResponse, cancellationToken)
+                ?? throw Unexpected("an empty category list");
+            var items = list.Items ?? [];
+            seen += items.Count;
+            categories.AddRange(items.Where(item => item.Enabled).Select(ToView));
+            if (items.Count == 0 || seen >= list.Total)
+            {
+                return categories;
+            }
+        }
+    }
+
+    public async Task<ProductPage> ListProductsAsync(int page, int pageSize, CancellationToken cancellationToken = default)
+    {
+        ArgumentChecks.Page(page, pageSize);
+
+        var list = await GetJsonAsync($"catalog-api/products?page={page}&limit={pageSize}&enabled_only=1",
+            OpenCartJsonContext.Default.ProductListResponse, cancellationToken) ?? throw Unexpected("an empty product list");
+
+        return new ProductPage([.. (list.Items ?? []).Where(item => item.Enabled).Select(ToView)], list.Total);
+    }
+
+    public async Task<ProductView?> GetProductAsync(string sku, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sku);
+
+        var product = await GetJsonAsync($"catalog-api/products/{Uri.EscapeDataString(sku)}",
+            OpenCartJsonContext.Default.ProductResponse, cancellationToken, notFoundIsNull: true);
+
+        // A disabled product is not on sale: to a reader it does not exist.
+        return product is { Enabled: true } ? ToView(product) : null;
+    }
+
+    /// <summary>
+    /// A read with the library's retries. Any failure is <see cref="ShopUnavailableException"/>: a reader cannot do
+    /// anything about one record, and must never take a failed read for an answer.
+    /// </summary>
+    private async Task<T?> GetJsonAsync<T>(
+        string path, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> typeInfo, CancellationToken cancellationToken,
+        bool notFoundIsNull = false) where T : class
+    {
+        var (response, attempts) = await HttpRetry.SendAsync(http, connection, () => new HttpRequestMessage(HttpMethod.Get, path), cancellationToken);
+        using var _ = response;
+        if (notFoundIsNull && response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            throw RejectedKey(response);
+        }
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new ShopUnavailableException(
+                $"The shop could not answer a catalog read (HTTP {(int)response.StatusCode}){HttpRetry.Attempts(attempts)}.", response.StatusCode);
+        }
+
+        try
+        {
+            return await response.Content.ReadFromJsonAsync(typeInfo, cancellationToken);
+        }
+        catch (Exception e) when (e is JsonException or NotSupportedException)
+        {
+            throw new ShopUnavailableException("The shop answered a catalog read with something that is not valid JSON.", response.StatusCode, e);
+        }
+    }
+
+    private static ShopUnavailableException Unexpected(string what) => new($"The shop answered a catalog read with {what}.");
+
+    private static CategoryView ToView(CategoryResponse category) =>
+        new(category.Slug ?? "", category.Name ?? "", string.IsNullOrEmpty(category.ParentSlug) ? null : category.ParentSlug);
+
+    private static ProductView ToView(ProductResponse product) => new(
+        product.Sku ?? "",
+        product.Name ?? "",
+        product.Brand ?? "",
+        product.CategorySlugs ?? [],
+        product.Description ?? "",
+        [.. (product.AttributeList ?? []).Select(a => new ProductAttribute(a.Name ?? "", a.Value ?? ""))],
+        product.Price,
+        product.Quantity,
+        AbsoluteUri(product.Url),
+        [.. (product.ImageUrls ?? []).Select(AbsoluteUri)]);
+
+    private static Uri AbsoluteUri(string? text) =>
+        Uri.TryCreate(text, UriKind.Absolute, out var uri) ? uri : throw Unexpected($"a link that is not absolute (\"{text}\")");
+
+    // ----------------------------------------------------------------------------------------- plumbing
 
     private async Task<UpsertResult> PutJsonAsync<T>(
         string path, T body, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> typeInfo, CancellationToken cancellationToken)

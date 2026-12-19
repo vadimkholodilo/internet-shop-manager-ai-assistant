@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json.Nodes;
 
-namespace ShopLoader.IntegrationTests;
+namespace Shop.IntegrationTests;
 
 /// <summary>A product of the committed demo catalog, as the storefront should show it.</summary>
 public sealed record SampleProduct(string Sku, string Category, string Name, string Brand, string Price, string Attribute, string Image);

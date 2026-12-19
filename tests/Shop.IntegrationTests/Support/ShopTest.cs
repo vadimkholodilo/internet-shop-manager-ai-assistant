@@ -2,7 +2,7 @@ using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using ShopClient;
 
-namespace ShopLoader.IntegrationTests;
+namespace Shop.IntegrationTests;
 
 /// <summary>What a run of the loader printed and returned.</summary>
 public sealed record LoaderRun(long ExitCode, string Output, string Error);
@@ -18,6 +18,15 @@ public abstract class ShopTest(ShopStack stack)
 {
     protected CatalogApi Api => stack.Api;
 
+    /// <summary>The catalog API with the read-only key (the connector's).</summary>
+    protected CatalogApi ReadOnlyApi => stack.ReadOnlyApi;
+
+    /// <summary>The connector in memory, reading the test shop with the read-only key.</summary>
+    protected Connector Connector => stack.Connector;
+
+    /// <summary>The stack itself, for the few tests that start containers of their own.</summary>
+    protected ShopStack Stack => stack;
+
     protected Storefront Storefront => stack.Storefront;
 
     protected static string NewSlug() => "t-" + Unique();
@@ -32,9 +41,46 @@ public abstract class ShopTest(ShopStack stack)
     protected async Task<ShopProduct> NewProductAsync(string? categorySlug = null) =>
         await Api.UpsertProductAsync(NewSku(), new ProductSpec(categorySlug ?? (await NewCategoryAsync()).Slug));
 
+    // Preparing data the catalog API cannot create: the API has no way to disable an item or to put a product in a
+    // second category, and none is added just for tests (the assistant must never get a write path to the catalog).
+    // These are the only database writes in the tests (constitution Principle II, test exception), and only for items
+    // the test created.
+
+    /// <summary>Disables a product the test created, as a manager would in the admin area.</summary>
+    protected async Task DisableProductAsync(string sku) =>
+        await stack.ExecuteSqlAsync($"UPDATE oc_product SET status = 0 WHERE product_id = {(await Api.GetProductAsync(sku)).Id}");
+
+    /// <summary>Disables a category the test created, as a manager would in the admin area.</summary>
+    protected async Task DisableCategoryAsync(string slug) =>
+        await stack.ExecuteSqlAsync($"UPDATE oc_category SET status = 0 WHERE category_id = {(await Api.GetCategoryAsync(slug)).Id}");
+
+    /// <summary>Puts a product the test created into one more category, as a manager could in the admin area.</summary>
+    protected async Task AddProductToCategoryAsync(string sku, string slug)
+    {
+        var productId = (await Api.GetProductAsync(sku)).Id;
+        var categoryId = (await Api.GetCategoryAsync(slug)).Id;
+        await stack.ExecuteSqlAsync($"INSERT IGNORE INTO oc_product_to_category (product_id, category_id) VALUES ({productId}, {categoryId})");
+    }
+
+    /// <summary>
+    /// Starts the shop image alone with the given catalog API keys (null leaves a key out) and returns how it ended.
+    /// For the start-up checks, which run before the shop needs its database.
+    /// </summary>
+    protected Task<(long ExitCode, string Output)> StartShopWithKeysAsync(string? fullKey, string? readKey)
+    {
+        var environment = new Dictionary<string, string> { ["SHOP_DB_PASSWORD"] = "unused" };
+        if (fullKey is not null) { environment["SHOP_API_KEY"] = fullKey; }
+        if (readKey is not null) { environment["SHOP_READ_API_KEY"] = readKey; }
+        return stack.RunShopImageAloneAsync(environment);
+    }
+
     /// <summary>A catalog-loading client for the test shop, created the way any consumer does: through the factory.</summary>
     protected ICatalogLoadingClient NewClient() =>
         ShopClientFactory.CreateCatalogLoadingClient(ShopType.OpenCart, new ShopConnection(stack.ShopUrl, ShopStack.ApiKey));
+
+    /// <summary>A catalog-reading client for the test shop with the read-only key, as the connector creates it: through the factory.</summary>
+    protected ICatalogReadingClient NewReadingClient() =>
+        ShopClientFactory.CreateCatalogReadingClient(ShopType.OpenCart, new ShopConnection(stack.ShopUrl, ShopStack.ReadApiKey));
 
     /// <summary>The test project's own photo, for tests that upload one (independent of the demo catalog).</summary>
     protected static string SampleImage => TestPhoto.Path;

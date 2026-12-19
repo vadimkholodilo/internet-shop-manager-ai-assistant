@@ -1,6 +1,6 @@
 using System.Net;
 
-namespace ShopLoader.IntegrationTests;
+namespace Shop.IntegrationTests;
 
 /// <summary>The public storefront as a visitor sees it. This is the only place that knows its routes.</summary>
 public sealed class Storefront : IDisposable

@@ -18,6 +18,12 @@ if [ "${1:-}" != "apache2-foreground" ]; then
     exec "$@"
 fi
 
+# Both API keys are required and must differ: a missing key is a configuration mistake, and equal keys would give the
+# read-only key (the connector's) write access. Checked before waiting for the database, so the shop fails at once.
+[ -n "${SHOP_API_KEY:-}" ] || { log "ERROR: SHOP_API_KEY is required (the catalog API's full key)"; exit 1; }
+[ -n "${SHOP_READ_API_KEY:-}" ] || { log "ERROR: SHOP_READ_API_KEY is required (the catalog API's read-only key)"; exit 1; }
+[ "$SHOP_API_KEY" != "$SHOP_READ_API_KEY" ] || { log "ERROR: SHOP_READ_API_KEY must differ from SHOP_API_KEY"; exit 1; }
+
 log "waiting for the database"
 for _ in $(seq 1 60); do
     if sql -e 'SELECT 1' >/dev/null 2>&1; then break; fi

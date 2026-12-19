@@ -14,7 +14,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="ShopLoader.UnitTests" />
-    <InternalsVisibleTo Include="ShopLoader.IntegrationTests" />
+    <InternalsVisibleTo Include="Shop.IntegrationTests" />
   </ItemGroup>
 
   <ItemGroup>

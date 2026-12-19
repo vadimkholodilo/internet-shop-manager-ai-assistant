@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace ShopLoader.IntegrationTests;
+namespace Shop.IntegrationTests;
 
 /// <summary>
 /// A small product file in a temporary directory, with unique category slugs and SKUs so tests sharing

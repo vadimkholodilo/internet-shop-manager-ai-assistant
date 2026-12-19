@@ -1,4 +1,4 @@
-namespace ShopLoader.IntegrationTests;
+namespace Shop.IntegrationTests;
 
 /// <summary>
 /// User Stories 1 and 3: the Native AOT loader image loads the demo catalog from data/ into the real shop,

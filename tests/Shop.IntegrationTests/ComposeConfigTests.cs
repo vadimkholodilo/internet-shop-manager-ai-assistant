@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 
-namespace ShopLoader.IntegrationTests;
+namespace Shop.IntegrationTests;
 
 /// <summary>User Story 4: the development override publishes the ports, the default configuration does not publish the database.</summary>
 public sealed class ComposeConfigTests

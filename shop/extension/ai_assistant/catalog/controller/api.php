@@ -13,6 +13,7 @@ namespace Opencart\Catalog\Controller\Extension\AiAssistant;
 class Api extends \Opencart\System\Engine\Controller {
     private const ATTRIBUTE_GROUP = 'Характеристики';
     private const PAGE_SIZE = 50;
+    private const MAX_PAGE_SIZE = 1000;
 
     /** Product columns this API does not manage; an update keeps whatever a manager set in the admin area. */
     private const UNMANAGED_PRODUCT_FIELDS = [
@@ -26,8 +27,15 @@ class Api extends \Opencart\System\Engine\Controller {
     public function index(): void {
         $this->language_id = (int)$this->config->get('config_language_id');
 
-        if (!$this->authorised()) {
+        $role = $this->authorisedRole();
+        if ($role === null) {
             $this->respond(401, ['error' => 'Missing or invalid API key']);
+            return;
+        }
+
+        // The read-only key (the connector's) may only read. Refused before anything is read, locked or written.
+        if ($role === 'read' && ($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
+            $this->respond(403, ['error' => 'Read-only key']);
             return;
         }
 
@@ -158,15 +166,24 @@ class Api extends \Opencart\System\Engine\Controller {
 
     // ------------------------------------------------------------------- auth
 
-    private function authorised(): bool {
-        $expected = (string)getenv('SHOP_API_KEY');
+    /**
+     * 'full' for the loader's key (SHOP_API_KEY), 'read' for the read-only key (SHOP_READ_API_KEY), null otherwise.
+     * The shop refuses to start without both keys or with equal keys (entrypoint.sh); an empty key still never matches.
+     */
+    private function authorisedRole(): ?string {
         $header = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
-
-        if ($expected === '' || !preg_match('/^Bearer\s+(.+)$/i', $header, $m)) {
-            return false;
+        if (!preg_match('/^Bearer\s+(.+)$/i', $header, $m)) {
+            return null;
         }
+        $given = trim($m[1]);
 
-        return hash_equals($expected, trim($m[1]));
+        $full = (string)getenv('SHOP_API_KEY');
+        $read = (string)getenv('SHOP_READ_API_KEY');
+        // Both comparisons always run, so the answer time does not tell which key was close.
+        $is_full = $full !== '' && hash_equals($full, $given);
+        $is_read = $read !== '' && hash_equals($read, $given);
+
+        return $is_full ? 'full' : ($is_read ? 'read' : null);
     }
 
     // ------------------------------------------------------------ admin models
@@ -308,6 +325,7 @@ class Api extends \Opencart\System\Engine\Controller {
             'name' => $this->decode($descriptions[$this->language_id]['name'] ?? ''),
             'parent_id' => $parent_id ?: null,
             'parent_slug' => $parent_id ? $this->slugOfCategory($parent_id) : null,
+            'enabled' => (int)$category['status'] === 1,
         ];
     }
 
@@ -455,10 +473,24 @@ class Api extends \Opencart\System\Engine\Controller {
         return $data;
     }
 
+    /**
+     * Products by page, in the order they were added (product_id). Optional: limit (page size, 1 to 1000, default 50)
+     * and enabled_only=1 (disabled products are left out of both the items and the total).
+     */
     private function listProducts(): void {
         $page = max(1, (int)($this->request->get['page'] ?? 1));
-        $total = (int)$this->db->query("SELECT COUNT(*) AS `total` FROM `" . DB_PREFIX . "product`")->row['total'];
-        $rows = $this->db->query("SELECT `product_id` FROM `" . DB_PREFIX . "product` ORDER BY `product_id` LIMIT " . (($page - 1) * self::PAGE_SIZE) . ", " . self::PAGE_SIZE)->rows;
+        $limit = self::PAGE_SIZE;
+        if (isset($this->request->get['limit'])) {
+            $text = (string)$this->request->get['limit'];
+            if (!preg_match('/^[0-9]{1,4}$/', $text) || (int)$text < 1 || (int)$text > self::MAX_PAGE_SIZE) {
+                throw new ApiError(400, 'limit must be a whole number from 1 to ' . self::MAX_PAGE_SIZE);
+            }
+            $limit = (int)$text;
+        }
+        $where = ($this->request->get['enabled_only'] ?? '') === '1' ? " WHERE `status` = '1'" : '';
+
+        $total = (int)$this->db->query("SELECT COUNT(*) AS `total` FROM `" . DB_PREFIX . "product`" . $where)->row['total'];
+        $rows = $this->db->query("SELECT `product_id` FROM `" . DB_PREFIX . "product`" . $where . " ORDER BY `product_id` LIMIT " . (($page - 1) * $limit) . ", " . $limit)->rows;
 
         $items = [];
         foreach ($rows as $row) {
@@ -536,7 +568,56 @@ class Api extends \Opencart\System\Engine\Controller {
             'price' => (float)$product['price'],
             'quantity' => (int)$product['quantity'],
             'image_url' => $product['image'] ? HTTP_SERVER . 'image/' . $product['image'] : null,
+            'enabled' => (int)$product['status'] === 1,
+            // Non-HTML mode, so the link carries plain & instead of &amp;.
+            'url' => $this->url->link('product/product', 'language=' . $this->config->get('config_language') . '&product_id=' . $id, true),
+            'image_urls' => $this->imageUrls($id, (string)$product['image']),
+            'category_slugs' => $this->enabledCategorySlugs($category_ids),
+            'attribute_list' => $this->attributeList($id),
         ];
+    }
+
+    /** The main photo first, then the additional photos in their sort order; absolute like image_url. */
+    private function imageUrls(int $product_id, string $main): array {
+        $urls = $main !== '' ? [HTTP_SERVER . 'image/' . $main] : [];
+        foreach ($this->admin('catalog/product')->getImages($product_id) as $image) {
+            if ((string)$image['image'] !== '') {
+                $urls[] = HTTP_SERVER . 'image/' . $image['image'];
+            }
+        }
+
+        return $urls;
+    }
+
+    /** Slugs of the product's enabled categories, ordered by category id. */
+    private function enabledCategorySlugs(array $category_ids): array {
+        $ids = array_map('intval', $category_ids);
+        sort($ids);
+
+        $slugs = [];
+        foreach ($ids as $category_id) {
+            $category = $this->categoryRow($category_id);
+            if ($category !== null && (int)$category['status'] === 1) {
+                $slug = $this->slugOfCategory($category_id);
+                if ($slug !== null) {
+                    $slugs[] = $slug;
+                }
+            }
+        }
+
+        return $slugs;
+    }
+
+    /** Characteristics as ordered name and value pairs, in the storefront's order: group, attribute sort order, name. */
+    private function attributeList(int $product_id): array {
+        $rows = $this->db->query("SELECT `ad`.`name`, `pa`.`text` FROM `" . DB_PREFIX . "product_attribute` `pa`"
+            . " JOIN `" . DB_PREFIX . "attribute` `a` ON (`a`.`attribute_id` = `pa`.`attribute_id`)"
+            . " JOIN `" . DB_PREFIX . "attribute_group` `ag` ON (`ag`.`attribute_group_id` = `a`.`attribute_group_id`)"
+            . " JOIN `" . DB_PREFIX . "attribute_description` `ad` ON (`ad`.`attribute_id` = `a`.`attribute_id` AND `ad`.`language_id` = '" . $this->language_id . "')"
+            . " WHERE `pa`.`product_id` = '" . $product_id . "' AND `pa`.`language_id` = '" . $this->language_id . "'"
+            . " ORDER BY `ag`.`sort_order`, `a`.`sort_order`, `ad`.`name`")->rows;
+
+        return array_map(fn(array $row) => ['name' => $this->decode((string)$row['name']), 'value' => $this->decode((string)$row['text'])], $rows);
     }
 
     // ---------------------------------------------------- brands and attributes

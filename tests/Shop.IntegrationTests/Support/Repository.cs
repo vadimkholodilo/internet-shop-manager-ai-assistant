@@ -1,4 +1,4 @@
-namespace ShopLoader.IntegrationTests;
+namespace Shop.IntegrationTests;
 
 internal static class Repository
 {

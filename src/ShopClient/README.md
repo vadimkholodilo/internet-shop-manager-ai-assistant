@@ -62,7 +62,7 @@ the same way (build a fresh request per attempt inside the function you pass).
 
 1. Add a folder next to `OpenCart/` with an `internal` client implementing `IShopClient`, and `ICatalogLoadingClient` if the shop can be loaded. Keep every shop-specific address, header and response format inside it.
 2. Add a `ShopType` value and its name to `ShopType.SupportedNames`, and create the client in `ShopClientFactory`.
-3. Test it like the others: unit tests in `tests/ShopClient.UnitTests` for logic that needs no shop, and `ShopClientTests` in `tests/ShopLoader.IntegrationTests` against the real shop (no stand-ins).
+3. Test it like the others: unit tests in `tests/ShopClient.UnitTests` for logic that needs no shop, and `ShopClientTests` in `tests/Shop.IntegrationTests` against the real shop (no stand-ins).
 
 The shop-neutral API is described in [`specs/002-shared-shop-client/contracts/shop-client-api.md`](../../specs/002-shared-shop-client/contracts/shop-client-api.md).
 The OpenCart client uses the catalog API extension from [`shop/extension/ai_assistant/`](../../shop/extension/ai_assistant/).

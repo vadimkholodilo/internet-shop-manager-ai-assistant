@@ -3,7 +3,7 @@ using DotNet.Testcontainers.Containers;
 using DotNet.Testcontainers.Images;
 using DotNet.Testcontainers.Networks;
 
-namespace ShopLoader.IntegrationTests;
+namespace Shop.IntegrationTests;
 
 /// <summary>
 /// Real OpenCart and MariaDB containers started with Testcontainers, built from the same Dockerfiles and
@@ -14,6 +14,10 @@ namespace ShopLoader.IntegrationTests;
 public sealed class ShopStack : IAsyncLifetime
 {
     public const string ApiKey = "integration-test-api-key";
+
+    /// <summary>The catalog API's read-only key, the one the connector uses.</summary>
+    public const string ReadApiKey = "integration-test-read-api-key";
+
     private const string DbPassword = "integration-test-db-password";
 
     private INetwork? network;
@@ -29,6 +33,12 @@ public sealed class ShopStack : IAsyncLifetime
 
     /// <summary>The catalog API with the test shop's key.</summary>
     public CatalogApi Api { get; private set; } = null!;
+
+    /// <summary>The catalog API with the read-only key.</summary>
+    public CatalogApi ReadOnlyApi { get; private set; } = null!;
+
+    /// <summary>The connector, in memory, reading this shop with the read-only key.</summary>
+    public Connector Connector { get; private set; } = null!;
 
     public Storefront Storefront { get; private set; } = null!;
 
@@ -73,6 +83,7 @@ public sealed class ShopStack : IAsyncLifetime
             .WithEnvironment("SHOP_PORT", "80")
             .WithEnvironment("SHOP_DB_PASSWORD", DbPassword)
             .WithEnvironment("SHOP_API_KEY", ApiKey)
+            .WithEnvironment("SHOP_READ_API_KEY", ReadApiKey)
             .WithPortBinding(80, true)
             .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged("resuming normal operations"))
             .Build();
@@ -80,9 +91,39 @@ public sealed class ShopStack : IAsyncLifetime
 
         ShopUrl = new Uri($"http://{shop.Hostname}:{shop.GetMappedPublicPort(80)}/");
         Api = new CatalogApi(ShopUrl, ApiKey);
+        ReadOnlyApi = new CatalogApi(ShopUrl, ReadApiKey);
+        Connector = new Connector(ShopUrl, ReadApiKey);
         Storefront = new Storefront(ShopUrl);
 
         await WaitForStorefrontAsync();
+    }
+
+    /// <summary>
+    /// Runs SQL in the test shop's database. Only for preparing data the catalog API cannot create (constitution
+    /// Principle II, test exception); tests never check results this way.
+    /// </summary>
+    public async Task ExecuteSqlAsync(string sql)
+    {
+        var result = await db!.ExecAsync(["mariadb", "-u", "opencart", $"-p{DbPassword}", "opencart", "-e", sql]);
+        Assert.True(result.ExitCode == 0, $"SQL failed ({result.ExitCode}): {result.Stderr}");
+    }
+
+    /// <summary>
+    /// Starts the shop image on its own (no database) with only the given environment, waits for it to exit and returns
+    /// its exit code and output. For start-up checks that fail before the shop needs its database.
+    /// </summary>
+    public async Task<(long ExitCode, string Output)> RunShopImageAloneAsync(IReadOnlyDictionary<string, string> environment)
+    {
+        await using var container = new ContainerBuilder(shopImage!).WithEnvironment(environment).Build();
+        await container.StartAsync();
+
+        for (var i = 0; i < 300 && container.State != TestcontainersStates.Exited; i++)
+        {
+            await Task.Delay(100);
+        }
+
+        var (stdout, stderr) = await container.GetLogsAsync();
+        return (await container.GetExitCodeAsync(), stdout + stderr);
     }
 
     private async Task WaitForStorefrontAsync()
@@ -111,6 +152,8 @@ public sealed class ShopStack : IAsyncLifetime
     public async Task DisposeAsync()
     {
         Api?.Dispose();
+        ReadOnlyApi?.Dispose();
+        Connector?.Dispose();
         Storefront?.Dispose();
         if (shop is not null) { await shop.DisposeAsync(); }
         if (db is not null) { await db.DisposeAsync(); }

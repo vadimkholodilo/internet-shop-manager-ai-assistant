@@ -5,7 +5,7 @@ public sealed class ShopClientFactoryTests
     private static readonly ShopConnection Connection = new(new Uri("http://127.0.0.1:9"), "key");
 
     [Fact]
-    public void EachSupportedShopTypeYieldsAClientForBothContracts()
+    public void EachSupportedShopTypeYieldsAClientForEveryContract()
     {
         foreach (var name in ShopType.SupportedNames)
         {
@@ -13,9 +13,11 @@ public sealed class ShopClientFactoryTests
 
             using var general = ShopClientFactory.CreateShopClient(type, Connection);
             using var loading = ShopClientFactory.CreateCatalogLoadingClient(type, Connection);
+            using var reading = ShopClientFactory.CreateCatalogReadingClient(type, Connection);
 
             Assert.NotNull(general);
             Assert.NotNull(loading);
+            Assert.NotNull(reading);
         }
     }
 

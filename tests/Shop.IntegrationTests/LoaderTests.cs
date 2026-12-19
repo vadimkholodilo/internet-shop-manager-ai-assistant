@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text.Json.Nodes;
 
-namespace ShopLoader.IntegrationTests;
+namespace Shop.IntegrationTests;
 
 /// <summary>User Story 2: the loader fills a real OpenCart shop through the catalog API.</summary>
 public sealed class LoaderTests(ShopStack shop) : ShopTest(shop)
