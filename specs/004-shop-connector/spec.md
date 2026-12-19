@@ -45,6 +45,9 @@ once" read; supporting a shop other than OpenCart.
   reachability, never catalog data, so the container health check needs no secret.
 - Q: When a shop puts one product in several categories, does the connector report one category or all? → A: All, as a
   list of category slugs.
+- Q: Should the connector be able to change the catalog in the shop if it were compromised? → A: No. The shop's catalog
+  API gets a separate read-only key for the connector; writes with it are refused. No write path is added for tests:
+  they disable items in the test database instead (a test-only exception).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -208,6 +211,10 @@ from the local machine with the development override.
   in integration tests against the real shop; no stand-ins for the shop; each scenario covered once.
 - **FR-018**: The repository MUST document the connector: what it is for, its operations, how to call it, its error
   pages, and how to support another shop.
+- **FR-019**: The connector MUST NOT be able to change anything in the shop. It MUST use a read-only shop key, separate
+  from the loader's key: the shop's catalog API MUST accept that key for reads and refuse every write made with it
+  (403, nothing changed). The read-only key MUST come from configuration and MUST NOT be committed; when it is not
+  configured, the shop accepts only the full key, as today.
 
 ### Key Entities
 

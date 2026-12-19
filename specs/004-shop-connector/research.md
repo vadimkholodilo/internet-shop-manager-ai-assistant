@@ -135,6 +135,18 @@ All changes are additive; the loader's requests and the existing representation 
   entry per failed request at warning (4xx is information) with the problem type.
 - **Rationale**: FR-011 (trace id in error and log) with built-in providers only.
 
+## R14. Read-only shop key for the connector
+
+- **Decision**: the extension reads a second key, `SHOP_READ_API_KEY`, from the shop container's environment besides
+  `SHOP_API_KEY`. Both are compared with `hash_equals`. A request with the read-only key may only use `GET`; any other
+  method answers `403 {"error": "Read-only key"}` before anything is read or locked. The loader keeps `SHOP_API_KEY`;
+  the connector gets only `SHOP_READ_API_KEY`. An empty or unset read-only key is never accepted.
+- **Rationale**: the connector is the assistant's only path to the shop. Without its own key it would hold the
+  loader's key, which can write through the extension, so a compromised connector could change products despite
+  having no write endpoints itself. With a read-only key the worst case is reading the catalog, which is public on
+  the storefront anyway.
+- **Alternatives**: one shared key (the gap above); per-operation scopes or tokens (more than two fixed roles need).
+
 ## R13. How tests disable products and categories
 
 - **Decision**: integration tests set `status = 0` directly in the shop's database (`oc_product`, `oc_category`),

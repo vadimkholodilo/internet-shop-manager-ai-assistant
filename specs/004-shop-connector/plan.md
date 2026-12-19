@@ -11,7 +11,8 @@ a shop-neutral contract: `GET /v1/health`, `GET /v1/categories`, `GET /v1/produc
 `GET /v1/products/{sku}`. Every read goes to the shop through the shared library, which gains a reading contract
 (`ICatalogReadingClient`) implemented by the OpenCart client. The OpenCart extension gains additive fields and a keyset
 listing (enabled products only, storefront link, all photos, enabled category slugs, ordered attributes); no new
-write operations. Errors are RFC 9457 Problem Details with type URIs pointing to pages in `docs/connector/errors/`.
+write operations. The connector uses a new read-only shop key (`SHOP_READ_API_KEY`); the extension refuses writes made
+with it, so a compromised connector cannot change the catalog (research R14). Errors are RFC 9457 Problem Details with type URIs pointing to pages in `docs/connector/errors/`.
 The OpenAPI document is generated from code, committed at `contracts/shop-connector.v1.json` and guarded by a drift
 test. The connector runs in the compose environment on the private network only; the dev override publishes it on
 localhost. Decisions: [research.md](research.md); contract: [contracts/connector-api.md](contracts/connector-api.md).
@@ -103,7 +104,7 @@ src/ShopClient/
 src/ShopConnector/                # NEW ASP.NET Core minimal API, Native AOT
 ├── ShopConnector.csproj
 ├── Program.cs                    # host, DI, endpoint mapping, healthcheck argument
-├── ConnectorOptions.cs           # SHOP_URL, SHOP_API_KEY, CONNECTOR_API_KEY, SHOP_TYPE
+├── ConnectorOptions.cs           # SHOP_URL, SHOP_READ_API_KEY, CONNECTOR_API_KEY, SHOP_TYPE
 ├── Endpoints/CatalogEndpoints.cs # /v1/categories, /v1/products, /v1/products/{sku}
 ├── Endpoints/HealthEndpoints.cs  # /v1/health
 ├── Contract/                     # contract DTOs (Product, Money, Category, ProductPage, Health) + JSON context
@@ -112,7 +113,7 @@ src/ShopConnector/                # NEW ASP.NET Core minimal API, Native AOT
 ├── ApiKeyFilter.cs               # bearer key check
 └── Dockerfile
 
-shop/extension/ai_assistant/catalog/controller/api.php   # keyset listing, new read fields (no new writes)
+shop/extension/ai_assistant/catalog/controller/api.php   # keyset listing, new read fields, read-only key (no new writes)
 specs/001-test-shop/contracts/catalog-endpoint.md         # documents the extension additions
 
 tests/
