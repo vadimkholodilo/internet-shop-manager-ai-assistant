@@ -198,7 +198,7 @@ Task: "Integration tests in tests/Shop.IntegrationTests/Connector/CatalogListing
 
 ### Incremental Delivery
 
-1. MVP (US1 + US2): everything the next feature (the Python catalog/search service) needs to start
-2. US3: documented errors and the committed contract the Python side generates a client from
+1. MVP (US1 + US2): everything the next feature (the catalog search service) needs to start
+2. US3: documented errors and the committed contract consumers generate a client from
 3. US4: the connector in the default one-command environment
 4. Polish, then one pull request (constitution workflow; push sparingly: commit often, push once when green locally)

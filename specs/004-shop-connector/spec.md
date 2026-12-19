@@ -11,11 +11,11 @@ catalog to other services through a shop-neutral, version-controlled HTTP contra
 to the shop's API, using the existing ShopClient library. Stateless: no connector database, no versions, no events, no
 RabbitMQ, no webhooks; consumers do a periodic full pull and compare content hashes themselves. Endpoints: health,
 categories, paged products ordered by SKU, one product by SKU; every endpoint reads the shop live, no cache. Errors use
-RFC 9457 Problem Details. Out of scope: orders, the Python catalog/search service, loader changes, connector state."
+RFC 9457 Problem Details. Out of scope: orders, the catalog search service, loader changes, connector state."
 
 ## Scope
 
-The AI assistant and its catalog search service (both future features, written in Python) need the shop's catalog in a
+The AI assistant and its catalog search service (both future features) need the shop's catalog in a
 form that does not depend on which shop it is. This feature adds the **shop connector**: a small service that is the
 only component calling the shop, and that offers every other service one shop-neutral contract for reading the catalog.
 New shops are supported by changing the connector only (constitution Principle II).

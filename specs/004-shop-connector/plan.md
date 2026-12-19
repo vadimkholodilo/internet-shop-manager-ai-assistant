@@ -49,7 +49,7 @@ types, 5 error pages, extension changes in one controller
 
 | Principle | Check | Status |
 |-----------|-------|--------|
-| I. .NET for the shop side, Python for AI | Connector, library and tests are .NET; no AI code in this feature. The contract to the future Python side is a committed OpenAPI file. | Pass |
+| I. .NET for the shop side, Python for AI | Connector, library and tests are .NET; no AI code in this feature. The contract to future consumers is a committed OpenAPI file. | Pass |
 | II. Integrate, never replace | Connector reads only through the library and the extension; all OpenCart specifics stay in the library's OpenCart client and the extension. One justified test-only exception: integration tests disable items in the test database (research R14, Complexity Tracking). | Pass with justified exception |
 | III. Grounded and safe assistant | Single-product read is always live and never falls back to stale data, so the assistant can quote real prices (FR-004, FR-013). | Pass |
 | IV. Human in the loop | Not affected. | N/A |

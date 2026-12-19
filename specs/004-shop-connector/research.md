@@ -21,8 +21,8 @@ in the spec's Scope and Clarifications; they are not repeated here.
   both languages). A unit test starts the app in memory (no shop needed), fetches the document and fails if it differs
   from the committed file; run with `UPDATE_CONTRACT=1` it rewrites the file instead. The `tests` check therefore fails
   on any drift (SC-006).
-- **Rationale**: one source of truth (the code), a reviewable file the Python side can generate a client from, and no
-  build-time tooling. Root-level `contracts/` makes the cross-language boundary visible.
+- **Rationale**: one source of truth (the code), a reviewable file any consumer can generate a client from, and no
+  build-time tooling. Root-level `contracts/` makes the service boundary visible.
 - **Alternatives**: contract first (hand-written YAML plus validation of every response against it: two sources of
   truth and a validator dependency); build-time generation with `Microsoft.Extensions.ApiDescription.Server` (works, but
   runs the app during every build and adds a moving part to the AOT build).
