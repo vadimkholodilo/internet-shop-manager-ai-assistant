@@ -115,6 +115,7 @@ src/ShopConnector/                # NEW ASP.NET Core minimal API, Native AOT
 └── Dockerfile
 
 shop/extension/ai_assistant/catalog/controller/api.php   # paged listing options, new read fields, read-only key (no new writes)
+shop/entrypoint.sh                                       # refuse to start without both keys, or with equal keys
 specs/001-test-shop/contracts/catalog-endpoint.md         # documents the extension additions
 
 tests/

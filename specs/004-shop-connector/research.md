@@ -165,7 +165,13 @@ All changes are additive; the loader's requests and the existing representation 
 - **Decision**: the extension reads a second key, `SHOP_READ_API_KEY`, from the shop container's environment besides
   `SHOP_API_KEY`. Both are compared with `hash_equals`. A request with the read-only key may only use `GET`; any other
   method answers `403 {"error": "Read-only key"}` before anything is read or locked. The loader keeps `SHOP_API_KEY`;
-  the connector gets only `SHOP_READ_API_KEY`. An empty or unset read-only key is never accepted.
+  the connector gets only `SHOP_READ_API_KEY`. Both keys are required: the shop's entrypoint refuses to start when
+  either is missing or blank, or when they are equal, with a message naming the problem (the same `:?` style it already
+  uses for `SHOP_DB_PASSWORD`). The check runs before the shop waits for its database, so a misconfigured shop fails
+  at once. Likewise the connector refuses to start without `CONNECTOR_API_KEY` or `SHOP_READ_API_KEY`.
+- **Why fail at start-up**: a missing key is a configuration mistake; a shop that started anyway would silently refuse
+  every connector read (or, with equal keys, let the connector write), and the error would show up far from its
+  cause.
 - **Rationale**: the connector is the assistant's only path to the shop. Without its own key it would hold the
   loader's key, which can write through the extension, so a compromised connector could change products despite
   having no write endpoints itself. With a read-only key the worst case is reading the catalog, which is public on

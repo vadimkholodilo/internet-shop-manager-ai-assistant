@@ -196,7 +196,8 @@ from the local machine with the development override.
 - **FR-009**: Health MUST report the connector's own status and whether the shop is reachable at that moment, and MUST
   answer even when the shop is not.
 - **FR-010**: Every catalog operation MUST require the connector's API key, sent as a bearer token; health MUST NOT
-  require it and MUST NOT reveal catalog data. The key MUST come from configuration and MUST NOT be committed. The
+  require it and MUST NOT reveal catalog data. The key MUST come from configuration and MUST NOT be committed; the
+  connector MUST refuse to start when it, or the read-only shop key, is missing or blank. The
   connector MUST be reachable only from the environment's private network (and, with the development override, from
   the local machine); it MUST NOT be published to the internet. Rate limiting is not required.
 - **FR-011**: Every error answer MUST use the standard Problem Details format (RFC 9457) with these stable types:
@@ -225,8 +226,9 @@ from the local machine with the development override.
   pages, and how to support another shop.
 - **FR-019**: The connector MUST NOT be able to change anything in the shop. It MUST use a read-only shop key, separate
   from the loader's key: the shop's catalog API MUST accept that key for reads and refuse every write made with it
-  (403, nothing changed). The read-only key MUST come from configuration and MUST NOT be committed; when it is not
-  configured, the shop accepts only the full key, as today.
+  (403, nothing changed). The read-only key MUST come from configuration and MUST NOT be committed. A missing key is a
+  configuration error: the shop MUST refuse to start when either of its keys is missing or blank, or when both are the
+  same (which would give the read-only key write access).
 
 ### Key Entities
 
