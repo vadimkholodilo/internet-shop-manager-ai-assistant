@@ -28,7 +28,9 @@ internal sealed partial class OpenCartClient : ICatalogLoadingClient, ICatalogRe
 
         this.connection = connection;
         this.logger = logger ?? NullLogger.Instance;
-        http = new HttpClient
+        // A long-lived client (the connector keeps one for its whole run) would otherwise keep its connections forever
+        // and never notice the shop's host name moving to another address.
+        http = new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(2) })
         {
             BaseAddress = new Uri(connection.Url.ToString().TrimEnd('/') + "/"),
             Timeout = connection.RequestTimeout,
