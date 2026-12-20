@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
 
-namespace ShopConnector;
+namespace ShopConnector.Api;
 
 /// <summary>What the generated OpenAPI document says beyond the endpoints themselves: title, the bearer key, parameter types.</summary>
 internal static class ConnectorOpenApi

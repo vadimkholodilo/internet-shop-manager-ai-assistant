@@ -5,7 +5,7 @@ using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
 
-namespace ShopConnector.Authentication;
+namespace ShopConnector.Api.Authentication;
 
 /// <summary>Settings of the <see cref="ApiKeyAuthenticationHandler"/> scheme.</summary>
 internal sealed class ApiKeyAuthenticationOptions : AuthenticationSchemeOptions

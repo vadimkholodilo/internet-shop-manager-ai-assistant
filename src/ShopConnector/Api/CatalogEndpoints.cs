@@ -1,12 +1,12 @@
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
-using ShopClient;
-using ShopConnector.Contract;
+using ShopConnector.Api.Contract;
+using ShopConnector.Application.Catalog;
 
-namespace ShopConnector.Endpoints;
+namespace ShopConnector.Api;
 
-/// <summary>The catalog reads. Each goes to the shop now (FR-004); a shop that cannot answer becomes shop-unavailable.</summary>
+/// <summary>The catalog reads over HTTP: parse the request, run the use case, map the result. A shop that cannot answer becomes shop-unavailable.</summary>
 internal static class CatalogEndpoints
 {
     public static void Map(RouteGroupBuilder v1)
@@ -35,14 +35,14 @@ internal static class CatalogEndpoints
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
     }
 
-    private static async Task<Ok<CategoryList>> ListCategoriesAsync(ICatalogReadingClient shop, CancellationToken cancellationToken)
+    private static async Task<Ok<CategoryList>> ListCategoriesAsync(ListCategories listCategories, CancellationToken cancellationToken)
     {
-        var categories = await shop.ListCategoriesAsync(cancellationToken);
+        var categories = await listCategories.HandleAsync(cancellationToken);
         return TypedResults.Ok(new CategoryList([.. categories.Select(category => category.ToContract())]));
     }
 
     private static async Task<Results<Ok<Contract.ProductPage>, ValidationProblem>> ListProductsAsync(
-        ICatalogReadingClient shop,
+        ListProducts listProducts,
         [FromQuery(Name = Paging.PageParameter)] string? page,
         [FromQuery(Name = Paging.PageSizeParameter)] string? pageSize,
         CancellationToken cancellationToken)
@@ -53,22 +53,15 @@ internal static class CatalogEndpoints
             return Problems.InvalidRequest(errors);
         }
 
-        var result = await shop.ListProductsAsync(pageNumber, size, cancellationToken);
+        var result = await listProducts.HandleAsync(pageNumber, size, cancellationToken);
         return TypedResults.Ok(new Contract.ProductPage([.. result.Items.Select(item => item.ToContract())], pageNumber, size, result.Total));
     }
 
     private static async Task<Results<Ok<Product>, ProblemHttpResult>> GetProductAsync(
-        ICatalogReadingClient shop, HttpContext context, string sku, CancellationToken cancellationToken)
+        GetProduct getProduct, HttpContext context, string sku, CancellationToken cancellationToken)
     {
         sku = SkuAsSent(context, sku);
-
-        // No product has a blank SKU; the shop is not asked.
-        if (string.IsNullOrWhiteSpace(sku))
-        {
-            return Problems.ProductNotFound(sku);
-        }
-
-        var product = await shop.GetProductAsync(sku, cancellationToken);
+        var product = await getProduct.HandleAsync(sku, cancellationToken);
         return product is null ? Problems.ProductNotFound(sku) : TypedResults.Ok(product.ToContract());
     }
 

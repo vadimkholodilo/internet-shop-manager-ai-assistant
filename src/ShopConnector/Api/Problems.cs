@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using ShopClient;
 
-namespace ShopConnector;
+namespace ShopConnector.Api;
 
 /// <summary>
 /// Every error the connector answers, as RFC 9457 Problem Details (research R3). The type URIs are stable and lead to

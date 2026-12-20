@@ -2,6 +2,7 @@ using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using ShopClient;
+using ShopConnector.Api;
 
 namespace ShopConnector.UnitTests;
 

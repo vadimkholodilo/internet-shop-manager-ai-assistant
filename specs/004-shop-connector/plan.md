@@ -59,6 +59,7 @@ types, 4 error pages, extension changes in one controller
 | VII. Incremental simplicity | Only the four agreed operations; no state, events, broker, batch read or orders. Two justified additions below. | Pass |
 | VIII. Infrastructure as code | Compose files describe the connector; no servers yet. | Pass |
 | IX. Containers with dev overrides | Connector in the single-command environment; dev override publishes its port; default does not depend on it. | Pass |
+| X. Layered services | Use cases in `Application/`, the HTTP adapter in `Api/`, composition in `Program.cs` and `Hosting/`; `ArchitectureTests` enforces the dependency rules. No domain layer: the connector has no rules beyond the shop's (Principle X, v2.3.0). | Pass |
 
 **Post-design re-check (after Phase 1)**: unchanged, all pass. The extension changes are additive and the loader's
 behaviour is untouched (checked by the existing loader tests).
@@ -102,16 +103,14 @@ src/ShopClient/
 ├── OpenCart/OpenCartJsonContext.cs  # + response types
 └── README.md                     # + reading contract
 
-src/ShopConnector/                # NEW ASP.NET Core minimal API, Native AOT
+src/ShopConnector/                # NEW ASP.NET Core minimal API, Native AOT, layered (Principle X, docs/architecture.md)
 ├── ShopConnector.csproj
-├── Program.cs                    # host, DI, endpoint mapping, healthcheck argument
-├── ConnectorOptions.cs           # SHOP_URL, SHOP_READ_API_KEY, CONNECTOR_API_KEY, SHOP_TYPE
-├── Endpoints/CatalogEndpoints.cs # /v1/categories, /v1/products, /v1/products/{sku}
-├── Endpoints/HealthEndpoints.cs  # /v1/health
-├── Contract/                     # contract DTOs (Product, Money, Category, ProductPage, Health) + JSON context
-├── Paging.cs                     # page and pageSize parsing and checks
-├── Problems.cs                   # problem type URIs and builders
-├── Authentication/               # ApiKeyAuthenticationHandler + options (standard ASP.NET Core scheme, research R4)
+├── Program.cs                    # composition only; healthcheck argument
+├── Hosting/                      # ConnectorOptions (SHOP_URL, SHOP_READ_API_KEY, CONNECTOR_API_KEY, SHOP_TYPE), HealthCheckCommand
+├── Application/                  # use cases: Catalog/ListCategories, ListProducts, GetProduct; Health/CheckShop
+├── Api/                          # HTTP adapter: ApiServices (registration), CatalogEndpoints, HealthEndpoints, Paging, Problems, OpenAPI
+│   ├── Contract/                 # contract DTOs (Product, Money, Category, ProductPage, Health) + JSON context + mapping
+│   └── Authentication/           # ApiKeyAuthenticationHandler + options (standard ASP.NET Core scheme, research R4)
 └── Dockerfile
 
 shop/extension/ai_assistant/catalog/controller/api.php   # paged listing options, new read fields, read-only key (no new writes)

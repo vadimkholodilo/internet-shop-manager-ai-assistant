@@ -142,6 +142,23 @@ behaviour of, the default configuration.
 Rationale: containers make the project easy for blog readers to start and keep environments
 reproducible, while port exposure keeps day-to-day development fast.
 
+### X. Layered Services
+
+Every .NET service (a long-running API or worker) MUST be built in layers whose dependencies point
+inward. The application layer holds the use cases, one class each, and MUST NOT depend on a
+transport such as ASP.NET Core, on any adapter, or on shop-specific code. Inbound adapters (HTTP
+endpoints, workers, event consumers) MUST only parse input, call a use case and map its result.
+Outbound adapters (the shop client library, databases, event publishers) implement what the use
+cases need. The host only composes the layers. A domain layer is added when a service has rules of
+its own, and tactical domain-driven design (aggregates, domain events) only where a service owns
+state with invariants, justified in the plan. These rules MUST be enforced by automated
+architecture tests. `docs/architecture.md` describes the layers and how to apply them.
+Command-line tools such as the loader are exempt.
+
+Rationale: a second way into a service (a worker or an event consumer next to the HTTP API) must
+reuse its logic instead of copying it from endpoints, and a shared shape makes each new service
+quick to read for anyone who knows one.
+
 ## Technology and Integration Constraints
 
 - Backend stack is governed by Principle I; shop integration by Principle II.
@@ -182,4 +199,9 @@ shop client library and the shop-side API) and who may call the shop (the connec
 the test-data loader, both through the library); a new shop means a new library client, not a new
 connector service. Migration: none; this records the structure features 002 to 004 already use.
 
-**Version**: 2.2.0 | **Ratified**: 2026-11-02 | **Last Amended**: 2026-12-19
+**Amendment 2.3.0 (2026-12-20)**: Principle X adds layered services: use cases in an application
+layer, adapters around it, rules enforced by architecture tests. Migration: feature 004 moves the
+connector into these layers with no change to its contract or behaviour; specs 001 to 003 are not
+services and are not affected.
+
+**Version**: 2.3.0 | **Ratified**: 2026-11-02 | **Last Amended**: 2026-12-20

@@ -1,7 +1,7 @@
 using System.Globalization;
 using ShopClient;
 
-namespace ShopConnector.Contract;
+namespace ShopConnector.Api.Contract;
 
 /// <summary>From the library's read types to the contract. The only place that decides how a value looks on the wire.</summary>
 internal static class ContractMapping

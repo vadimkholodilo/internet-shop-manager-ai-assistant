@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
+using ShopConnector.Hosting;
+
 namespace ShopConnector.UnitTests;
 
 /// <summary>What the connector answered: status, headers and the parsed JSON body (null when empty or not JSON).</summary>

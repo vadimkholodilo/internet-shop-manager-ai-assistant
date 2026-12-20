@@ -1,6 +1,6 @@
 using ShopClient;
 
-namespace ShopConnector;
+namespace ShopConnector.Hosting;
 
 /// <summary>
 /// The connector's settings, from the environment. A missing or invalid value is a configuration mistake: start-up

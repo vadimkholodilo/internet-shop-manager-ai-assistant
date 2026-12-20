@@ -1,6 +1,6 @@
 using System.Text.Json.Serialization;
 
-namespace ShopConnector.Contract;
+namespace ShopConnector.Api.Contract;
 
 // The shop-neutral contract (contracts/shop-connector.v1.json, specs/004-shop-connector/data-model.md). Nothing here
 // names a shop. Changing a field or its meaning needs /v2; adding optional fields does not.

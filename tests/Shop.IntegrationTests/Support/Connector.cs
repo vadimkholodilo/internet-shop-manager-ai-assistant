@@ -3,7 +3,7 @@ using System.Net.Http.Headers;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using ShopConnector;
+using ShopConnector.Hosting;
 
 namespace Shop.IntegrationTests;
 

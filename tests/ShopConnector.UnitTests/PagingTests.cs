@@ -1,3 +1,5 @@
+using ShopConnector.Api;
+
 namespace ShopConnector.UnitTests;
 
 /// <summary>The product listing's page and page size (research R5): defaults, bounds, one error entry per bad parameter.</summary>

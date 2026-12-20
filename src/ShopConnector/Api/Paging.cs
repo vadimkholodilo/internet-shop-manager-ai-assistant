@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace ShopConnector;
+namespace ShopConnector.Api;
 
 /// <summary>The product listing's query parameters (research R5): page from 1, page size 1 to 500.</summary>
 internal static class Paging

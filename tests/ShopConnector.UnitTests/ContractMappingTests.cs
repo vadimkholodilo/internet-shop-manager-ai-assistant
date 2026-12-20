@@ -1,5 +1,5 @@
 using ShopClient;
-using ShopConnector.Contract;
+using ShopConnector.Api.Contract;
 
 namespace ShopConnector.UnitTests;
 

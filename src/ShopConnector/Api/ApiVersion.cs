@@ -1,4 +1,4 @@
-namespace ShopConnector.Endpoints;
+namespace ShopConnector.Api;
 
 /// <summary>The route prefix of each API version.</summary>
 internal static class ApiVersion
