@@ -146,10 +146,12 @@ reproducible, while port exposure keeps day-to-day development fast.
 
 Every .NET service (a long-running API or worker) MUST be built in layers whose dependencies point
 inward. The application layer holds the use cases, one class each, and MUST NOT depend on a
-transport such as ASP.NET Core, on any adapter, or on shop-specific code. Inbound adapters (HTTP
-endpoints, workers, event consumers) MUST only parse input, call a use case and map its result.
-Outbound adapters (the shop client library, databases, event publishers) implement what the use
-cases need. The host only composes the layers. A domain layer is added when a service has rules of
+transport such as ASP.NET Core, on inbound adapters, or on shop-specific code. Inbound adapters
+(HTTP endpoints, workers, event consumers) MUST only parse input, call a use case and map its
+result. Outbound adapters (databases, event publishers) implement interfaces the application
+layer declares. The shop client library is the one outbound adapter used through its own
+shop-neutral interfaces and types, which already keep shops apart (Principle II), so use cases
+MAY depend on them directly. The host only composes the layers. A domain layer is added when a service has rules of
 its own, and tactical domain-driven design (aggregates, domain events) only where a service owns
 state with invariants, justified in the plan. These rules MUST be enforced by automated
 architecture tests. `docs/architecture.md` describes the layers and how to apply them.

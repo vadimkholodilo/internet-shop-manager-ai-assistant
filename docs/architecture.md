@@ -17,9 +17,13 @@ Adapters out   how the service reaches the outside: the shop client library now;
 
 | Layer | Namespace (folder) | May depend on | Must not depend on |
 |---|---|---|---|
-| Application | `<Service>.Application` | Domain, the shop client library's shop-neutral types (`ICatalogReadingClient`, views, exceptions), its own ports | ASP.NET Core, any adapter, the host, shop-specific code (`ShopClient.OpenCart`, `ShopClientFactory`) |
-| HTTP adapter | `<Service>.Api` | Application, the contract types it owns | the host, the shop client interfaces (it goes through use cases), shop-specific code |
+| Application | `<Service>.Application` | Domain, the shop client library's shop-neutral types (`ICatalogReadingClient`, views, exceptions), its own ports | ASP.NET Core, inbound adapters, the host, shop-specific code (any namespace below `ShopClient`, `ShopClientFactory`) |
+| HTTP adapter | `<Service>.Api` | Application, the contract types it owns, the shop client library's shop-neutral views and exceptions (to map results and errors) | the host, any shop client interface (it goes through use cases), shop-specific code |
 | Host | `<Service>.Hosting`, `Program.cs` | everything | – |
+
+The shop client library is the exception to "outbound adapters implement the application's ports": its interfaces are
+already shop-neutral (Principle II), so a port in front of them would only copy them. The connector is read-only, so no
+part of it may take `ICatalogLoadingClient`.
 
 `tests/ShopConnector.UnitTests/ArchitectureTests.cs` enforces these rules on every pull request.
 
