@@ -6,7 +6,7 @@ namespace ShopConnector.Application.Health;
 internal sealed class CheckShop(ICatalogReadingClient shop)
 {
     /// <summary>How long the check waits for the shop.</summary>
-    public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(2);
 
     /// <returns>True when the shop answered within <see cref="Timeout"/>.</returns>
     public async Task<bool> HandleAsync(CancellationToken cancellationToken = default)
