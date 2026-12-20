@@ -41,6 +41,16 @@ internal static class ArgumentChecks
         }
     }
 
+    /// <summary>The largest page a client asks a shop for.</summary>
+    public const int MaxPageSize = 1000;
+
+    public static void Page(int page, int pageSize)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(pageSize, MaxPageSize);
+    }
+
     private static void Text(string? value, string parameter, string member)
     {
         if (string.IsNullOrWhiteSpace(value))

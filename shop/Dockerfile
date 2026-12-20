@@ -38,6 +38,10 @@ RUN find /var/www/html -type d -name en-gb -path '*language*' | while read -r d;
     && sed -i -e "s/'Brand:'/'Бренд:'/" -e "s/'Product Code:'/'Артикул:'/" /var/www/html/catalog/language/ru-ru/product/product.php
 
 COPY apache/opencart.conf /etc/apache2/conf-enabled/opencart.conf
+# Must be set in the virtual host itself (it is not inherited from the server config): a SKU with "/" reaches the
+# catalog API as %2F instead of being refused.
+RUN sed -i 's#</VirtualHost>#\tAllowEncodedSlashes NoDecode\n</VirtualHost>#' /etc/apache2/sites-available/000-default.conf \
+    && grep -q 'AllowEncodedSlashes NoDecode' /etc/apache2/sites-available/000-default.conf
 COPY php/opencart.ini /usr/local/etc/php/conf.d/opencart.ini
 # The catalog API is an OpenCart extension (extension/ai_assistant); provisioning registers it like Extensions > Modules > Install.
 COPY extension/ai_assistant /var/www/html/extension/ai_assistant

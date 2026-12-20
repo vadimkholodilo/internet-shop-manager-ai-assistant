@@ -109,6 +109,55 @@ public sealed class OpenCartClientTests : UnitTest
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => client.WaitUntilReadyAsync(TimeSpan.FromSeconds(-1)));
     }
 
+    [Fact]
+    public async Task BadReadArgumentsFailBeforeAnyRequest()
+    {
+        using var client = new OpenCartClient(new ShopConnection(new Uri("http://127.0.0.1:9"), "key"));
+
+        await Assert.ThrowsAsync<ArgumentException>(() => client.GetProductAsync(" "));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => client.ListProductsAsync(0, 10));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => client.ListProductsAsync(1, 0));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => client.ListProductsAsync(1, 1001));
+    }
+
+    // A reader must never take a failed read for an answer: what the shop could not serve is an unavailable shop, never
+    // an empty catalog or a product that "does not exist". Not found (404) is tested against the real shop.
+    [Theory(Timeout = 15_000)]
+    [InlineData(503, "application/json", "")]
+    [InlineData(500, "application/json", "{\"error\":\"Internal error\"}")]
+    [InlineData(200, "text/html", "<html>proxy</html>")]
+    public async Task AFailedCatalogReadIsAnUnavailableShopAfterTheRetries(int code, string contentType, string body)
+    {
+        using var shop = new ScriptedShop(Response(code, body, contentType));
+        using var client = new OpenCartClient(Quick(shop, maxRetries: 1));
+
+        await Assert.ThrowsAsync<ShopUnavailableException>(() => client.GetProductAsync("sku"));
+        await Assert.ThrowsAsync<ShopUnavailableException>(() => client.ListProductsAsync(1, 10));
+        await Assert.ThrowsAsync<ShopUnavailableException>(() => client.ListCategoriesAsync());
+    }
+
+    // Only the extension's own "not found" means the product does not exist; any other 404 is a shop that was not reached.
+    [Theory(Timeout = 15_000)]
+    [InlineData("text/html", "<html>Not Found</html>")]
+    [InlineData("application/json", "{\"error\":\"Unknown route\"}")]
+    [InlineData("application/json", "")]
+    public async Task A404ThatIsNotTheExtensionsNotFoundIsAnUnavailableShop(string contentType, string body)
+    {
+        using var shop = new ScriptedShop(Response(404, body, contentType));
+        using var client = new OpenCartClient(Quick(shop));
+
+        await Assert.ThrowsAsync<ShopUnavailableException>(() => client.GetProductAsync("sku"));
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task TheExtensionsNotFoundIsNoProduct()
+    {
+        using var shop = new ScriptedShop(Response(404, "{\"error\":\"Product not found\"}"));
+        using var client = new OpenCartClient(Quick(shop));
+
+        Assert.Null(await client.GetProductAsync("sku"));
+    }
+
     [Fact(Timeout = 15_000)]
     public async Task TemporaryFailuresAreRetriedUntilTheShopAnswers()
     {
@@ -237,6 +286,19 @@ public sealed class OpenCartClientTests : UnitTest
         var error = await Assert.ThrowsAsync<ShopUnavailableException>(() => client.UpsertCategoryAsync(Category));
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, error.StatusCode);
+        Assert.Equal(1, shop.Requests);
+    }
+
+    [Fact(Timeout = 15_000)]
+    public async Task ARetryAfterBeyondTheConnectionsLimitEndsTheRetryingAtOnce()
+    {
+        using var shop = new ScriptedShop(Response(503, headers: "Retry-After: 5\r\n"));
+        using var client = new OpenCartClient(Quick(shop) with { MaxRetryAfter = TimeSpan.FromSeconds(1) });
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        await Assert.ThrowsAsync<ShopUnavailableException>(() => client.GetProductAsync("sku"));
+
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), $"took {clock.Elapsed}");
         Assert.Equal(1, shop.Requests);
     }
 

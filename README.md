@@ -26,8 +26,9 @@ Development is spec-driven ([Spec Kit](https://github.com/github/spec-kit)). Eac
 | 001 | [Test electronics shop](specs/001-test-shop/spec.md): OpenCart in Docker, JSON product loader, generated sample catalog | Implemented | none |
 | 002 | [Shared shop client library](specs/002-shared-shop-client/spec.md): the shop client moves out of the loader into `src/ShopClient`, behind shop-neutral contracts | Implemented | 001 |
 | 003 | [Real demo catalog](specs/003-real-demo-catalog/spec.md): 100 real electronics products from public Wildberries data replace the generated sample (`tools/build-catalog`) | Implemented | 001 |
+| 004 | [Shop connector](specs/004-shop-connector/spec.md): a stateless service that gives other services shop-neutral, read-only access to the catalog ([`docs/connector/`](docs/connector/README.md)) | Implemented | 002 |
 
-Next: the shop connector, public address and order API, then the shop AI assistant (product search, ordering, order tracking, handoff, ratings).
+Next: the catalog search service, public address and order API, then the shop AI assistant (product search, ordering, order tracking, handoff, ratings).
 Features are specified one at a time.
 
 Not planned yet: voice messages, returns, manager analytics, telephony.
@@ -51,7 +52,8 @@ Running the command again changes nothing: the loader updates existing items and
 |------|-------|
 | Storefront | <http://localhost:8080> (change the port with `SHOP_PORT` in `.env`) |
 | Administration | <http://localhost:8080/admin> (`admin` / `admin` by default, see `.env`) |
-| Catalog API | `http://localhost:8080/catalog-api/...`, `Authorization: Bearer <SHOP_API_KEY>` |
+| Catalog API | `http://localhost:8080/catalog-api/...`, `Authorization: Bearer <SHOP_API_KEY>` (or the read-only `SHOP_READ_API_KEY`) |
+| Shop connector | `http://connector:8080` inside the environment only; on localhost with the development override (below) |
 
 The catalog API is an OpenCart extension in `shop/extension/ai_assistant/`; `tools/package-extension.sh` builds `dist/ai_assistant.ocmod.zip`, which a shop can install and update through Extensions > Installer.
 
@@ -66,15 +68,20 @@ dotnet run --project src/ShopLoader -- --file my-catalog.json --url http://local
 ```
 
 The optional `--shop` flag names the kind of shop (default and only supported value: `opencart`). The loader talks to
-the shop through the [`src/ShopClient`](src/ShopClient/README.md) library, which the future shop connector will share.
+the shop through the [`src/ShopClient`](src/ShopClient/README.md) library, which the shop connector shares.
 
-**Development.** The development override also publishes the database port, so tools can run on your machine:
+**Development.** The development override also publishes the database and the connector ports, so tools and services
+under development can run on your machine:
 
 ```bash
-docker-compose -f docker-compose.yml -f docker-compose.dev.yml up -d   # shop :8080, database :3306
+docker-compose -f docker-compose.yml -f docker-compose.dev.yml up -d   # shop :8080, database :3306, connector :8081
+curl -s -H "Authorization: Bearer local-demo-connector-key-change-me" "http://localhost:8081/v1/products?pageSize=5"
 ```
 
-The loader is a Native AOT .NET 10 program; `dotnet run` works with the .NET 10 SDK, and the Docker build
+The [shop connector](docs/connector/README.md) is how other services read the catalog: shop-neutral, read-only, always
+live, with RFC 9457 errors. Its contract is [`contracts/shop-connector.v1.json`](contracts/shop-connector.v1.json).
+
+The loader and the connector are Native AOT .NET 10 programs; `dotnet run` works with the .NET 10 SDK, and the Docker build
 produces the AOT binary. Tests: `dotnet test` runs unit tests and integration tests, which start real OpenCart
 and MariaDB containers with Testcontainers (Docker required, the first run builds the images).
 `tools/smoke-test.sh` runs the real `docker compose up -d` demo and checks the result. How the tests are organised, and how to write one, is in [`tests/README.md`](tests/README.md).

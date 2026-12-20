@@ -23,15 +23,26 @@ The assistant MUST integrate with an existing shop strictly through that shop's 
 Direct access to the shop's database is forbidden, including for loading test data. The project
 MUST NOT build its own shop.
 
+One exception: automated tests MAY write to the test shop's database, and only to prepare data
+that the shop's API, as used by the project, cannot create (for example disabling an item that a
+read-only component must not be able to disable). Such writes MUST live in the shared test
+helpers, MUST touch only data the test itself created, and MUST NOT be used to assert results,
+which are always checked through the API. Demo data MUST still be loaded only through the API,
+and product code MUST never access the shop's database.
+
 The assistant is not specific to any shop. Every operation on a shop MUST go through a shop
-connector that implements a shop-neutral contract, and only the connector MAY contain
-shop-specific code or call the shop's API. Integrating a new shop MUST require only a new
-connector, with no changes to the assistant or to other consumers of the contract. This applies
-even when the current shop alone would not justify the abstraction.
+connector that implements a shop-neutral contract. Shop-specific code MAY live only in the shared
+shop client library and in the shop-side API the project adds to a shop (for example a shop
+extension). Only the connector service and the test-data loader MAY call the shop's API, and both
+MUST do so through that library. Integrating a new shop MUST require only a new client in the
+library (and the shop-side API it needs), with no changes to the connector service, the
+assistant, or other consumers of the contract. This applies even when the current shop alone
+would not justify the abstraction.
 
 Rationale: real businesses already have a shop and will not replace it; API-only integration
 keeps the assistant portable and the shop safe, and a connector boundary keeps the assistant
-extensible to other shops.
+extensible to other shops. The test exception exists so that no write path is added to production
+only to make a scenario testable: such a path would widen what a compromised component could do.
 
 ### III. Grounded and Safe Assistant (NON-NEGOTIABLE)
 
@@ -131,6 +142,25 @@ behaviour of, the default configuration.
 Rationale: containers make the project easy for blog readers to start and keep environments
 reproducible, while port exposure keeps day-to-day development fast.
 
+### X. Layered Services
+
+Every .NET service (a long-running API or worker) MUST be built in layers whose dependencies point
+inward. The application layer holds the use cases, one class each, and MUST NOT depend on a
+transport such as ASP.NET Core, on inbound adapters, or on shop-specific code. Inbound adapters
+(HTTP endpoints, workers, event consumers) MUST only parse input, call a use case and map its
+result. Outbound adapters (databases, event publishers) implement interfaces the application
+layer declares. The shop client library is the one outbound adapter used through its own
+shop-neutral interfaces and types, which already keep shops apart (Principle II), so use cases
+MAY depend on them directly. The host only composes the layers. A domain layer is added when a service has rules of
+its own, and tactical domain-driven design (aggregates, domain events) only where a service owns
+state with invariants, justified in the plan. These rules MUST be enforced by automated
+architecture tests. `docs/architecture.md` describes the layers and how to apply them.
+Command-line tools such as the loader are exempt.
+
+Rationale: a second way into a service (a worker or an event consumer next to the HTTP API) must
+reuse its logic instead of copying it from endpoints, and a shared shape makes each new service
+quick to read for anyone who knows one.
+
 ## Technology and Integration Constraints
 
 - Backend stack is governed by Principle I; shop integration by Principle II.
@@ -162,4 +192,18 @@ added principles or materially expanded guidance, PATCH for clarifications and w
 reviews MUST verify compliance with the principles, with Principle III checked on every change
 that touches assistant behaviour.
 
-**Version**: 2.0.0 | **Ratified**: 2026-11-02 | **Last Amended**: 2026-12-19
+**Amendment 2.1.0 (2026-12-19)**: Principle II allows tests to write to the test shop's database to
+prepare data the API cannot create. Migration: spec 004 drops its "justified exception" for test
+database writes (they now comply); no other spec or plan is affected.
+
+**Amendment 2.2.0 (2026-12-19)**: Principle II names where shop-specific code lives (the shared
+shop client library and the shop-side API) and who may call the shop (the connector service and
+the test-data loader, both through the library); a new shop means a new library client, not a new
+connector service. Migration: none; this records the structure features 002 to 004 already use.
+
+**Amendment 2.3.0 (2026-12-20)**: Principle X adds layered services: use cases in an application
+layer, adapters around it, rules enforced by architecture tests. Migration: feature 004 moves the
+connector into these layers with no change to its contract or behaviour; specs 001 to 003 are not
+services and are not affected.
+
+**Version**: 2.3.0 | **Ratified**: 2026-11-02 | **Last Amended**: 2026-12-20

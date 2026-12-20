@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts the demo exactly as a reader would (docker compose up -d) and checks that the seeded shop is up.
+# Starts the demo exactly as a reader would (docker compose up -d) and checks that the seeded shop and the connector are up.
 # Usage: tools/smoke-test.sh [--keep]    (--keep leaves the stack running afterwards)
 set -euo pipefail
 
@@ -34,6 +34,14 @@ code=$(docker compose ps -a loader --format '{{.ExitCode}}')
 [ "$code" = "0" ] || { echo "loader exited with code $code"; exit 1; }
 echo "seeded in $(( $(date +%s) - start )) seconds"
 
+# The connector publishes no port by default; its container health check calls its health endpoint (spec 004).
+echo "waiting for the connector to be healthy"
+for _ in $(seq 1 60); do
+    [ "$(docker compose ps connector --format '{{.Health}}')" = "healthy" ] && break
+    sleep 2
+done
+[ "$(docker compose ps connector --format '{{.Health}}')" = "healthy" ] || { echo "the connector is not healthy"; docker compose logs --tail 40 connector; exit 1; }
+
 total=$(curl -fsS -H "Authorization: Bearer $KEY" "http://localhost:$PORT/catalog-api/products" | grep -o '"total":[0-9]*' | cut -d: -f2)
 [ "${total:-0}" -ge "$EXPECTED" ] || { echo "expected at least $EXPECTED products, found ${total:-0}"; exit 1; }
 
@@ -51,4 +59,4 @@ done
 docker compose logs loader | tail -3 | grep -q 'Products: 0 created' || { echo "second run created products"; exit 1; }
 [ "$(curl -fsS -H "Authorization: Bearer $KEY" "http://localhost:$PORT/catalog-api/products" | grep -o '"total":[0-9]*' | cut -d: -f2)" = "$total" ] || { echo "product count changed"; exit 1; }
 
-echo "OK: $total products, Russian storefront, idempotent re-run"
+echo "OK: $total products, Russian storefront, healthy connector, idempotent re-run"

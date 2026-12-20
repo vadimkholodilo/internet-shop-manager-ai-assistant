@@ -1,11 +1,13 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/ShopClient/ShopClient.csproj" />
+    <Project Path="src/ShopConnector/ShopConnector.csproj" />
     <Project Path="src/ShopLoader/ShopLoader.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ShopClient.UnitTests/ShopClient.UnitTests.csproj" />
-    <Project Path="tests/ShopLoader.IntegrationTests/ShopLoader.IntegrationTests.csproj" />
+    <Project Path="tests/ShopConnector.UnitTests/ShopConnector.UnitTests.csproj" />
+    <Project Path="tests/Shop.IntegrationTests/Shop.IntegrationTests.csproj" />
     <Project Path="tests/ShopLoader.UnitTests/ShopLoader.UnitTests.csproj" />
   </Folder>
 </Solution>

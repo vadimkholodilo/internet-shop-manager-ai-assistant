@@ -29,6 +29,7 @@ services:
       SHOP_ADMIN_PASSWORD: ${SHOP_ADMIN_PASSWORD:-admin}
       SHOP_ADMIN_EMAIL: ${SHOP_ADMIN_EMAIL:-admin@example.com}
       SHOP_API_KEY: ${SHOP_API_KEY:-local-demo-api-key-change-me}
+      SHOP_READ_API_KEY: ${SHOP_READ_API_KEY:-local-demo-read-api-key-change-me}
     ports:
       - "127.0.0.1:${SHOP_PORT:-8080}:80"
     volumes:
@@ -52,6 +53,28 @@ services:
       SHOP_API_KEY: ${SHOP_API_KEY:-local-demo-api-key-change-me}
     command: ["--file", "/data/sample-catalog.json", "--images-dir", "/data/images", "--url", "http://shop"]
     restart: "no"
+
+  # Shop-neutral, read-only access to the catalog for the other services (spec 004). Reachable only on this compose
+  # network as http://connector:8080; the development override also publishes it on localhost.
+  connector:
+    build:
+      context: .
+      dockerfile: src/ShopConnector/Dockerfile
+    depends_on:
+      shop:
+        condition: service_healthy
+    environment:
+      SHOP_URL: http://shop
+      # Only the read-only key: the connector can never change the catalog (research R13).
+      SHOP_READ_API_KEY: ${SHOP_READ_API_KEY:-local-demo-read-api-key-change-me}
+      CONNECTOR_API_KEY: ${CONNECTOR_API_KEY:-local-demo-connector-key-change-me}
+    healthcheck:
+      test: ["CMD", "/app/shop-connector", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+    restart: unless-stopped
 
 volumes:
   db-data:
