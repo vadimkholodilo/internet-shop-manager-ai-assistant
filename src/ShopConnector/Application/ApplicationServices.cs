@@ -17,6 +17,7 @@ internal static class ApplicationServices
         .AddScoped<PrepareEventStore>()
         .AddScoped<AcceptCatalogChanges>()
         .AddScoped<PublishPendingChanges>()
+        .AddScoped<PurgePublishedChanges>()
         .AddScoped<CheckEventStore>()
         .AddSingleton<CheckBroker>();
 }

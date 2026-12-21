@@ -109,8 +109,12 @@ internal sealed class EfCatalogChangeOutbox(ConnectorDbContext db, EventStoreRea
             OccurredAt = change.OccurredAt,
             ReceivedAt = receivedAt.ToUniversalTime(),
         }).ToList();
-        db.OutboxEvents.AddRange(rows);
-        await db.SaveChangesAsync(cancellationToken);
+        // One row at a time: EF orders the rows of one SaveChanges by key, and the sequence must follow the batch's order.
+        foreach (var row in rows)
+        {
+            db.OutboxEvents.Add(row);
+            await db.SaveChangesAsync(cancellationToken);
+        }
         await transaction.CommitAsync(cancellationToken);
         db.ChangeTracker.Clear();
         return (rows.Count, changes.Count - rows.Count);

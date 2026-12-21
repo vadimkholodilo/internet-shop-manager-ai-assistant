@@ -24,4 +24,21 @@ public sealed class BrokerRestartTests(ShopStack shop) : ShopTest(shop)
 
         Assert.Equal(changes.Length, (await queue.ReceiveAsync(changes.Select(c => c.EventId))).Count);
     }
+
+    [Fact]
+    public async Task EventsStoredWhileTheBrokerIsDownArePublishedInOrderWhenItIsBack()
+    {
+        await using var broker = RestartableContainer.Broker();
+        await broker.StartAsync();
+        var connector = await StartInstanceAsync(broker: broker.Url);
+        await using var queue = await new EventBroker(broker.Url).CreateDurableQueueAsync();
+        var changes = Enumerable.Range(0, 5).Select(i => TestChange.New(i % 2 == 0 ? "product" : "category")).ToList();
+
+        await broker.StopAsync();
+        Assert.Equal(HttpStatusCode.Accepted, (await connector.PostEventsAsync(changes)).Status);
+        await broker.StartAsync();
+
+        var received = await queue.ReceiveAsync(changes.Select(c => c.EventId), TimeSpan.FromSeconds(30));
+        Assert.Equal(changes.Select(c => c.EventId), received.Select(e => e.EventId));
+    }
 }

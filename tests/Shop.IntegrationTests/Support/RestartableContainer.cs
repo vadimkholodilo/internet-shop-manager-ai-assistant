@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using DotNet.Testcontainers.Containers;
+using Npgsql;
 using Testcontainers.PostgreSql;
 using Testcontainers.RabbitMq;
 
@@ -15,13 +16,15 @@ public sealed class RestartableContainer : IAsyncDisposable
 {
     private readonly IContainer container;
     private readonly Func<RestartableContainer, Task> afterFirstStart;
+    private readonly Func<RestartableContainer, Task> probe;
     private bool started;
 
-    private RestartableContainer(IContainer container, int port, Func<RestartableContainer, Task> afterFirstStart)
+    private RestartableContainer(IContainer container, int port, Func<RestartableContainer, Task> afterFirstStart, Func<RestartableContainer, Task> probe)
     {
         this.container = container;
         Port = port;
         this.afterFirstStart = afterFirstStart;
+        this.probe = probe;
     }
 
     /// <summary>The fixed host port.</summary>
@@ -47,7 +50,8 @@ public sealed class RestartableContainer : IAsyncDisposable
             .WithPassword(RabbitMqPassword)
             .WithPortBinding(port, RabbitMqBuilder.RabbitMqPort)
             .Build();
-        return new RestartableContainer(container, port, _ => Task.CompletedTask);
+        return new RestartableContainer(container, port, _ => Task.CompletedTask,
+            async self => await (await EventBroker.ConnectAsync(self.Url)).DisposeAsync());
     }
 
     /// <summary>A PostgreSQL container prepared by infra/postgres/setup.sh like the shared one, not started yet.</summary>
@@ -58,12 +62,32 @@ public sealed class RestartableContainer : IAsyncDisposable
             .WithPassword(ShopStack.PostgresSuperuserPassword)
             .WithPortBinding(port, PostgreSqlBuilder.PostgreSqlPort)
             .Build();
-        return new RestartableContainer(container, port, async self => await ShopStack.RunDatabaseSetupAsync(self.container));
+        return new RestartableContainer(container, port, async self => await ShopStack.RunDatabaseSetupAsync(self.container),
+            async self =>
+            {
+                await using var connection = new NpgsqlConnection(
+                    ShopStack.ConnectorConnectionString(self.Hostname, self.Port, "postgres", "postgres", ShopStack.PostgresSuperuserPassword));
+                await connection.OpenAsync();
+            });
     }
 
+    /// <summary>Starts the container and waits until it accepts connections (its log-based wait passes at once on a restart).</summary>
     public async Task StartAsync()
     {
         await container.StartAsync();
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(60);
+        while (true)
+        {
+            try
+            {
+                await probe(this);
+                break;
+            }
+            catch (Exception) when (DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(250);
+            }
+        }
         if (!started)
         {
             started = true;

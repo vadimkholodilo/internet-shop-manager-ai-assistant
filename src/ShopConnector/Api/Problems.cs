@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using ShopClient;
+using ShopConnector.Application.Events;
 
 namespace ShopConnector.Api;
 
@@ -16,11 +17,13 @@ internal static class Problems
     public const string UnauthorizedType = TypeBase + "unauthorized.md";
     public const string ProductNotFoundType = TypeBase + "product-not-found.md";
     public const string ShopUnavailableType = TypeBase + "shop-unavailable.md";
+    public const string EventStoreUnavailableType = TypeBase + "event-store-unavailable.md";
 
-    /// <summary>Seconds a consumer should wait before trying again when the shop is unavailable.</summary>
+    /// <summary>Seconds a client should wait before trying again when the shop or the event store is unavailable.</summary>
     public const int RetryAfterSeconds = 5;
 
-    public static IReadOnlyList<string> Types { get; } = [InvalidRequestType, UnauthorizedType, ProductNotFoundType, ShopUnavailableType];
+    public static IReadOnlyList<string> Types { get; } =
+        [InvalidRequestType, UnauthorizedType, ProductNotFoundType, ShopUnavailableType, EventStoreUnavailableType];
 
     public static ValidationProblem InvalidRequest(IDictionary<string, string[]> errors) =>
         TypedResults.ValidationProblem(errors, title: "Invalid request", type: InvalidRequestType);
@@ -45,6 +48,13 @@ internal static class Problems
         context.Response.Headers.RetryAfter = RetryAfterSeconds.ToString();
         return WriteAsync(context, StatusCodes.Status503ServiceUnavailable, ShopUnavailableType, "Shop unavailable",
             "The shop did not answer in time or refused the connector. Nothing was read; try again later.");
+    }
+
+    public static ValueTask WriteEventStoreUnavailableAsync(HttpContext context)
+    {
+        context.Response.Headers.RetryAfter = RetryAfterSeconds.ToString();
+        return WriteAsync(context, StatusCodes.Status503ServiceUnavailable, EventStoreUnavailableType, "Event store unavailable",
+            "The connector cannot store notifications now. Nothing was stored; send the same batch again later.");
     }
 
     /// <summary>No type and no details: internals never reach a consumer.</summary>
@@ -78,7 +88,10 @@ internal static class Problems
     }
 }
 
-/// <summary>Turns failures into problems: an unavailable shop into shop-unavailable, anything else into a bare 500.</summary>
+/// <summary>
+/// Turns failures into problems: an unavailable shop into shop-unavailable, an unavailable event store into
+/// event-store-unavailable, anything else into a bare 500.
+/// </summary>
 internal sealed class ExceptionHandler(ILogger<ExceptionHandler> logger) : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
@@ -87,6 +100,11 @@ internal sealed class ExceptionHandler(ILogger<ExceptionHandler> logger) : IExce
         {
             logger.LogWarning("The shop is unavailable: {Reason}", exception.Message);
             await Problems.WriteShopUnavailableAsync(httpContext);
+        }
+        else if (exception is EventStoreUnavailableException)
+        {
+            logger.LogWarning("The event store is unavailable: {Reason}", exception.InnerException?.GetBaseException().Message ?? exception.Message);
+            await Problems.WriteEventStoreUnavailableAsync(httpContext);
         }
         else
         {

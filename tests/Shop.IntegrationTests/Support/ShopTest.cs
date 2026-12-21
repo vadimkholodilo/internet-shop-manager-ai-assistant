@@ -169,6 +169,13 @@ public abstract class ShopTest(ShopStack stack) : IDisposable
         await stack.ExecuteConnectorSqlAsync(
             "SELECT event_id FROM outbox_events WHERE event_id = ANY(@ids) ORDER BY event_id", database, ("ids", eventIds.ToArray()));
 
+    /// <summary>Fails unless this connector reads the catalog: a category the test creates is listed.</summary>
+    protected async Task AssertCatalogReadsWorkAsync(Connector connector)
+    {
+        var category = await NewCategoryAsync();
+        Assert.Contains(await connector.ListCategoriesAsync(), c => c.Slug == category.Slug);
+    }
+
     /// <summary>Polls until the condition holds, failing after <paramref name="timeout"/>.</summary>
     protected static async Task WaitUntilAsync(Func<Task<bool>> condition, TimeSpan timeout, string? what = null)
     {
