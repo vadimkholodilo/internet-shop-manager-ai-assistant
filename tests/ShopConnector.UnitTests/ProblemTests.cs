@@ -9,18 +9,21 @@ namespace ShopConnector.UnitTests;
 /// <summary>User Story 3: every error is a Problem Details document whose type leads to an existing page (SC-005).</summary>
 public sealed class ProblemTests : UnitTest
 {
-    public static TheoryData<string, string?, HttpStatusCode> EachKindOfProblem => new()
+    public static TheoryData<string, string?, string?, HttpStatusCode> EachKindOfProblem => new()
     {
-        { ProductsPage(pageSize: "0"), Key, HttpStatusCode.BadRequest },
-        { CategoriesPath, null, HttpStatusCode.Unauthorized },
-        { CategoriesPath, Key, HttpStatusCode.ServiceUnavailable },
+        { ProductsPage(pageSize: "0"), Key, null, HttpStatusCode.BadRequest },
+        { CategoriesPath, null, null, HttpStatusCode.Unauthorized },
+        { CategoriesPath, EventsKey, null, HttpStatusCode.Forbidden },
+        { CategoriesPath, Key, null, HttpStatusCode.ServiceUnavailable },
+        { EventsPath, EventsKey, Batch(Notification()), HttpStatusCode.ServiceUnavailable },
     };
 
+    /// <param name="body">Posted when given; otherwise the path is read.</param>
     [Theory]
     [MemberData(nameof(EachKindOfProblem))]
-    public async Task AProblemHasTheStandardFieldsAndATypeWithAPage(string path, string? key, HttpStatusCode status)
+    public async Task AProblemHasTheStandardFieldsAndATypeWithAPage(string path, string? key, string? body, HttpStatusCode status)
     {
-        var response = await Connector.GetAsync(path, key);
+        var response = body is null ? await Connector.GetAsync(path, key) : await Connector.PostAsync(path, key, body);
 
         Assert.Equal(status, response.Status);
         Assert.Equal("application/problem+json", response.ContentType);

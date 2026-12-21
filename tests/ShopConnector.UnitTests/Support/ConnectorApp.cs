@@ -33,6 +33,9 @@ public sealed record ConnectorResponse(HttpStatusCode Status, JsonNode? Body, Ht
     /// <summary>Whether the body carries catalog data (a product list or a product), as opposed to only a problem.</summary>
     public bool HasCatalogData => Object?["items"] is not null || Object?["sku"] is not null;
 
+    /// <summary>The scope a forbidden problem names, or null.</summary>
+    public string? ProblemScope => Field("scope");
+
     /// <summary>The health document's connector status and shop status.</summary>
     public (string? Status, string? Shop) Health => (Field("status"), Field("shop"));
 
@@ -61,10 +64,21 @@ internal sealed class ConnectorApp(IReadOnlyDictionary<string, string?> settings
     }
 
     /// <param name="key">Sent as the bearer token; null sends no Authorization header.</param>
-    public async Task<ConnectorResponse> GetAsync(string pathAndQuery, string? key, string scheme = "Bearer")
+    public Task<ConnectorResponse> GetAsync(string pathAndQuery, string? key, string scheme = "Bearer") =>
+        SendAsync(HttpMethod.Get, pathAndQuery, key, json: null, scheme);
+
+    /// <summary>Posts the text as a JSON body.</summary>
+    public Task<ConnectorResponse> PostAsync(string path, string? key, string body) =>
+        SendAsync(HttpMethod.Post, path, key, body);
+
+    public async Task<ConnectorResponse> SendAsync(HttpMethod method, string pathAndQuery, string? key, string? json, string scheme = "Bearer")
     {
         using var client = CreateClient();
-        using var request = new HttpRequestMessage(HttpMethod.Get, pathAndQuery);
+        using var request = new HttpRequestMessage(method, pathAndQuery);
+        if (json is not null)
+        {
+            request.Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+        }
         if (key is not null)
         {
             request.Headers.Authorization = new AuthenticationHeaderValue(scheme, key);

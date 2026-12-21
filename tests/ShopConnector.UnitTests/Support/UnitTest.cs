@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ShopConnector.UnitTests;
@@ -66,6 +67,78 @@ public abstract class UnitTest : IDisposable
     protected const string CategoriesPath = "/v1/categories";
     protected const string HealthPath = "/v1/health";
     protected const string OpenApiPath = "/openapi/v1.json";
+    protected const string EventsPath = "/v1/events";
+
+    // ------------------------------------------------------------------------------- change notifications
+
+    /// <summary>A field of a change notification, for building invalid ones and naming errors.</summary>
+    public enum Field
+    {
+        EventId,
+        EntityType,
+        EntityId,
+        Change,
+        OccurredAt,
+    }
+
+    /// <summary>Passed for a field to leave it out of the notification.</summary>
+    protected const string Missing = "\u0000missing";
+
+    /// <summary>
+    /// A notification as JSON: valid (with a unique event id) except for the fields given; <see cref="Missing"/> leaves a
+    /// field out.
+    /// </summary>
+    protected static JsonObject Notification(
+        string? eventId = null, string? entityType = null, string? entityId = null, string? change = null, string? occurredAt = null)
+    {
+        var notification = new JsonObject();
+        Put(notification, Field.EventId, eventId ?? "ut-" + Guid.NewGuid().ToString("N"));
+        Put(notification, Field.EntityType, entityType ?? "product");
+        Put(notification, Field.EntityId, entityId ?? "SKU-1");
+        Put(notification, Field.Change, change ?? "changed");
+        Put(notification, Field.OccurredAt, occurredAt ?? "2026-12-20T10:15:00+03:00");
+        return notification;
+    }
+
+    /// <summary>A notification with one more, unknown property.</summary>
+    protected static JsonObject WithUnknownProperty(JsonObject notification)
+    {
+        notification["price"] = "100.00";
+        return notification;
+    }
+
+    /// <summary>The body of a batch with these notifications.</summary>
+    protected static string Batch(params JsonObject[] notifications) =>
+        new JsonObject { ["events"] = new JsonArray([.. notifications.Cast<JsonNode>()]) }.ToJsonString();
+
+    /// <summary>A body that is a JSON object without the events array.</summary>
+    protected const string BatchWithoutEvents = "{}";
+
+    /// <summary>The key an invalid-request problem uses for a field of the notification at this position.</summary>
+    protected static string ErrorKey(int index, Field field) => $"events[{index}].{Name(field)}";
+
+    /// <summary>The key for a problem with the number of notifications.</summary>
+    protected const string EventsErrorKey = "events";
+
+    /// <summary>The key for a body that cannot be read as a batch.</summary>
+    protected const string BodyErrorKey = "body";
+
+    private static void Put(JsonObject notification, Field field, string value)
+    {
+        if (value != Missing)
+        {
+            notification[Name(field)] = value;
+        }
+    }
+
+    private static string Name(Field field) => field switch
+    {
+        Field.EventId => "eventId",
+        Field.EntityType => "entityType",
+        Field.EntityId => "entityId",
+        Field.Change => "change",
+        _ => "occurredAt",
+    };
 
     protected static string ProductPath(string sku) => $"{ProductsPath}/{Uri.EscapeDataString(sku)}";
 

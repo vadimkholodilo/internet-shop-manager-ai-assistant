@@ -18,6 +18,7 @@ internal static class CatalogEndpoints
             .WithName("ListCategories")
             .WithSummary("All enabled categories, in one response.")
             .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
         catalog.MapGet("/products", ListProductsAsync)
@@ -26,12 +27,14 @@ internal static class CatalogEndpoints
             .WithDescription("Read pages 1, 2, … until page * pageSize >= total. A product removed or re-enabled during a full read can make one product missing or appear twice in that read; match products by sku.")
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
         catalog.MapGet("/products/{sku}", GetProductAsync)
             .WithName("GetProduct")
             .WithSummary("One product on sale, read from the shop now. Use it before quoting a price.")
             .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
     }

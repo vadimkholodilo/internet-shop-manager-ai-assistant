@@ -174,11 +174,15 @@ public sealed class Connector : IDisposable
 
     public async Task<IReadOnlyList<ConnectorCategory>> ListCategoriesAsync()
     {
-        var result = await GetAsync("/v1/categories", node => node["items"]!.AsArray().Select(c => new ConnectorCategory(
-            c!["slug"]!.GetValue<string>(), c["name"]!.GetValue<string>(), c["parent"]?.GetValue<string>())).ToList());
+        var result = await TryListCategoriesAsync();
         Assert.True(result.Status == HttpStatusCode.OK, result.Body);
         return result.Value!;
     }
+
+    /// <summary>The categories or the problem, for tests of refusals.</summary>
+    public Task<ConnectorResult<IReadOnlyList<ConnectorCategory>>> TryListCategoriesAsync() =>
+        GetAsync<IReadOnlyList<ConnectorCategory>>("/v1/categories", node => [.. node["items"]!.AsArray().Select(c => new ConnectorCategory(
+            c!["slug"]!.GetValue<string>(), c["name"]!.GetValue<string>(), c["parent"]?.GetValue<string>()))]);
 
     public Task<ConnectorResult<ConnectorProduct>> GetProductAsync(string sku) =>
         GetAsync($"/v1/products/{Uri.EscapeDataString(sku)}", ToProduct);

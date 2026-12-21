@@ -53,18 +53,29 @@ internal static partial class EventEndpoints
         }
 
         var (changes, errors) = Parse(batch);
-        var result = errors.Count == 0 ? await acceptChanges.HandleAsync(changes, cancellationToken) : null;
-        if (result is { IsValid: true })
+        if (batch?.Events is not null)
         {
-            return TypedResults.Accepted((string?)null, new ChangeBatchResult(result.Stored, result.Repeats));
+            // The shared rules too, over whatever could be read, so every problem is reported at once.
+            errors.AddRange(AcceptCatalogChanges.Validate(changes));
         }
-        return Problems.InvalidRequest(Errors([.. errors, .. result?.Errors ?? []]));
+        if (errors.Count > 0)
+        {
+            return Problems.InvalidRequest(Errors(errors));
+        }
+
+        var result = await acceptChanges.HandleAsync([.. changes.OfType<CatalogChange>()], cancellationToken);
+        return result.IsValid
+            ? TypedResults.Accepted((string?)null, new ChangeBatchResult(result.Stored, result.Repeats))
+            : Problems.InvalidRequest(Errors(result.Errors));
     }
 
-    /// <summary>The batch as changes, or every problem found in it (the use case checks the rules shared by all adapters).</summary>
-    private static (List<CatalogChange> Changes, List<ChangeError> Errors) Parse(ChangeBatch? batch)
+    /// <summary>
+    /// The batch as changes, one per position (null where a notification could not be read), and every problem found
+    /// reading it. The use case checks the rules shared by all adapters.
+    /// </summary>
+    private static (List<CatalogChange?> Changes, List<ChangeError> Errors) Parse(ChangeBatch? batch)
     {
-        var changes = new List<CatalogChange>();
+        var changes = new List<CatalogChange?>();
         var errors = new List<ChangeError>();
         if (batch?.Events is null)
         {
@@ -80,6 +91,7 @@ internal static partial class EventEndpoints
             if (notification is null)
             {
                 errors.Add(new ChangeError(index, null, "Must be an object."));
+                changes.Add(null);
                 continue;
             }
 
@@ -99,10 +111,7 @@ internal static partial class EventEndpoints
                 _ => Invalid<CatalogChangeKind>(index, "change", "Must be \"changed\" or \"deleted\".", errors),
             };
             var occurredAt = ParseTime(notification.OccurredAt, index, errors);
-            if (errors.Count == before)
-            {
-                changes.Add(new CatalogChange(eventId!, entityType, entityId!, change, occurredAt));
-            }
+            changes.Add(errors.Count == before ? new CatalogChange(eventId!, entityType, entityId!, change, occurredAt) : null);
         }
         return (changes, errors);
     }

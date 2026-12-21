@@ -15,6 +15,7 @@ internal static class Problems
     public const string TypeBase = "https://github.com/vadimkholodilo/internet-shop-manager-ai-assistant/blob/master/docs/connector/errors/";
     public const string InvalidRequestType = TypeBase + "invalid-request.md";
     public const string UnauthorizedType = TypeBase + "unauthorized.md";
+    public const string ForbiddenType = TypeBase + "forbidden.md";
     public const string ProductNotFoundType = TypeBase + "product-not-found.md";
     public const string ShopUnavailableType = TypeBase + "shop-unavailable.md";
     public const string EventStoreUnavailableType = TypeBase + "event-store-unavailable.md";
@@ -23,7 +24,7 @@ internal static class Problems
     public const int RetryAfterSeconds = 5;
 
     public static IReadOnlyList<string> Types { get; } =
-        [InvalidRequestType, UnauthorizedType, ProductNotFoundType, ShopUnavailableType, EventStoreUnavailableType];
+        [InvalidRequestType, UnauthorizedType, ForbiddenType, ProductNotFoundType, ShopUnavailableType, EventStoreUnavailableType];
 
     public static ValidationProblem InvalidRequest(IDictionary<string, string[]> errors) =>
         TypedResults.ValidationProblem(errors, title: "Invalid request", type: InvalidRequestType);
@@ -42,6 +43,12 @@ internal static class Problems
         return WriteAsync(context, StatusCodes.Status401Unauthorized, UnauthorizedType, "Unauthorized",
             "Send the connector's API key as a bearer token.");
     }
+
+    /// <param name="scope">The scope the operation needs, named in the problem.</param>
+    public static ValueTask WriteForbiddenAsync(HttpContext context, string? scope) =>
+        WriteAsync(context, StatusCodes.Status403Forbidden, ForbiddenType, "Forbidden",
+            scope is null ? "The key does not allow this operation." : $"The key does not hold the scope {scope}, which this operation needs.",
+            scope is null ? null : new Dictionary<string, object?> { ["scope"] = scope });
 
     public static ValueTask WriteShopUnavailableAsync(HttpContext context)
     {
@@ -77,13 +84,19 @@ internal static class Problems
             "Request failed with {Status} {ProblemType}", problem.Status, problem.Type ?? "(none)");
     }
 
-    private static async ValueTask WriteAsync(HttpContext context, int status, string? type, string title, string? detail)
+    private static async ValueTask WriteAsync(
+        HttpContext context, int status, string? type, string title, string? detail, IDictionary<string, object?>? extensions = null)
     {
         context.Response.StatusCode = status;
+        var problem = new ProblemDetails { Status = status, Type = type, Title = title, Detail = detail };
+        foreach (var (name, value) in extensions ?? new Dictionary<string, object?>())
+        {
+            problem.Extensions[name] = value;
+        }
         await context.RequestServices.GetRequiredService<IProblemDetailsService>().WriteAsync(new ProblemDetailsContext
         {
             HttpContext = context,
-            ProblemDetails = new ProblemDetails { Status = status, Type = type, Title = title, Detail = detail },
+            ProblemDetails = problem,
         });
     }
 }
