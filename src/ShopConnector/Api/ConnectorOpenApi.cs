@@ -18,7 +18,7 @@ internal static class ConnectorOpenApi
             {
                 Title = "Shop Connector",
                 Version = "v1",
-                Description = "Shop-neutral, read-only access to the shop's catalog. Errors are RFC 9457 Problem Details whose type links to docs/connector/errors/.",
+                Description = "Shop-neutral, read-only access to the shop's catalog, and the inbound path for catalog change notifications, which are published to RabbitMQ (contracts/catalog-events.v1.asyncapi.yaml). Errors are RFC 9457 Problem Details whose type links to docs/connector/errors/.",
             };
             // The address depends on where the document is generated; consumers know where their connector runs.
             document.Servers = [];
@@ -28,7 +28,7 @@ internal static class ConnectorOpenApi
             {
                 Type = SecuritySchemeType.Http,
                 Scheme = "bearer",
-                Description = "The connector's API key (CONNECTOR_API_KEY).",
+                Description = "One of the connector's API keys (CONNECTOR_KEYS__<n>__KEY). Each key holds scopes: catalog:read for the catalog reads, events:write for reporting changes; a key without the operation's scope gets 403 forbidden.",
             };
             return Task.CompletedTask;
         });

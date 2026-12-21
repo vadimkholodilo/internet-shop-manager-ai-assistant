@@ -2,7 +2,7 @@
   "openapi": "3.1.1",
   "info": {
     "title": "Shop Connector",
-    "description": "Shop-neutral, read-only access to the shop\u0027s catalog. Errors are RFC 9457 Problem Details whose type links to docs/connector/errors/.",
+    "description": "Shop-neutral, read-only access to the shop\u0027s catalog, and the inbound path for catalog change notifications, which are published to RabbitMQ (contracts/catalog-events.v1.asyncapi.yaml). Errors are RFC 9457 Problem Details whose type links to docs/connector/errors/.",
     "version": "v1"
   },
   "paths": {
@@ -670,7 +670,7 @@
     "securitySchemes": {
       "Bearer": {
         "type": "http",
-        "description": "The connector\u0027s API key (CONNECTOR_API_KEY).",
+        "description": "One of the connector\u0027s API keys (CONNECTOR_KEYS__\u003Cn\u003E__KEY). Each key holds scopes: catalog:read for the catalog reads, events:write for reporting changes; a key without the operation\u0027s scope gets 403 forbidden.",
         "scheme": "bearer"
       }
     }

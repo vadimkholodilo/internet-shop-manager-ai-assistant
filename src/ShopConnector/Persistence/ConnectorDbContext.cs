@@ -6,8 +6,8 @@ namespace ShopConnector.Persistence;
 
 /// <summary>
 /// The connector's own database: only the outbox of reported changes, never catalog data. Names are set here explicitly
-/// (snake_case) so the schema in data-model.md is what the migrations create. Built for EF Core's Native AOT mode: the
-/// compiled model and the precompiled queries are generated at publish (research R3).
+/// (snake_case) so the schema in data-model.md is what the migrations create. Its queries are fixed LINQ expressions, which
+/// keeps a later move to EF Core's Native AOT mode open (research R3).
 /// </summary>
 internal sealed class ConnectorDbContext(DbContextOptions<ConnectorDbContext> options) : DbContext(options)
 {

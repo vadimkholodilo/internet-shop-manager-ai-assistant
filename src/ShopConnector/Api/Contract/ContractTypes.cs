@@ -76,7 +76,7 @@ public sealed record ChangeNotification(string? EventId, string? EntityType, str
 /// <param name="Repeats">Notifications whose event id was already stored; not stored or published again.</param>
 public sealed record ChangeBatchResult(int Stored, int Repeats);
 
-// Source-generated, camelCase: no reflection (Native AOT). string is listed for the problem documents' extensions.
+// Source-generated, camelCase: reflection-based serialization is off. string is listed for the problem documents' extensions.
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(Product))]
 [JsonSerializable(typeof(CategoryList))]
