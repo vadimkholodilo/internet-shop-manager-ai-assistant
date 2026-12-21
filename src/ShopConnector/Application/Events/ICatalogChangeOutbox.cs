@@ -1,0 +1,26 @@
+namespace ShopConnector.Application.Events;
+
+/// <summary>
+/// Durable storage of reported changes until they are published, and the index that drops repeats (research R1, R5).
+/// Every method throws <see cref="EventStoreUnavailableException"/> when the store cannot be reached, is slower than its
+/// limits, or is not prepared yet.
+/// </summary>
+internal interface ICatalogChangeOutbox
+{
+    /// <summary>Stores the changes whose event ids are not stored yet, all or none.</summary>
+    /// <returns>How many were stored now, and how many were already stored (repeats).</returns>
+    Task<(int Stored, int Repeats)> AddNewAsync(IReadOnlyList<CatalogChange> changes, DateTimeOffset receivedAt, CancellationToken cancellationToken = default);
+
+    /// <summary>Up to <paramref name="max"/> changes not published yet, oldest first.</summary>
+    Task<IReadOnlyList<PendingChange>> TakePendingAsync(int max, CancellationToken cancellationToken = default);
+
+    /// <summary>Records that these changes were published, so they are not published again.</summary>
+    Task MarkPublishedAsync(IReadOnlyCollection<string> eventIds, DateTimeOffset publishedAt, CancellationToken cancellationToken = default);
+
+    /// <summary>Deletes changes published before <paramref name="cutoff"/>; changes not published yet are never deleted.</summary>
+    /// <returns>How many were deleted.</returns>
+    Task<int> PurgePublishedBeforeAsync(DateTimeOffset cutoff, CancellationToken cancellationToken = default);
+
+    /// <summary>Whether the store answers now. Never throws for an unreachable store.</summary>
+    Task<bool> IsReachableAsync(CancellationToken cancellationToken = default);
+}
