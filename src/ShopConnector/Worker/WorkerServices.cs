@@ -4,5 +4,6 @@ namespace ShopConnector.Worker;
 internal static class WorkerServices
 {
     public static IServiceCollection AddConnectorWorker(this IServiceCollection services) => services
-        .AddHostedService<EventStoreSetupService>();
+        .AddHostedService<EventStoreSetupService>()
+        .AddHostedService<OutboxPublisherService>();
 }

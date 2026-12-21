@@ -1,0 +1,136 @@
+asyncapi: 3.0.0
+info:
+  title: Catalog events
+  version: 1.0.0
+  description: |
+    Notifications that an entity of the shop's catalog changed or was deleted, published by the shop connector after a
+    shop-side sender reported them (POST /v1/events, contracts/shop-connector.v1.json). Guide: docs/connector/events.md.
+
+    Rules for consumers:
+
+    1. An event is a hint, not data. On any event, re-read the entity through the connector (GET /v1/products/{sku},
+       GET /v1/categories). A 404 product-not-found means the product is gone or disabled: remove it from your copy.
+    2. Category events reach products. On a category event, re-read the categories and every product in your copy that
+       lists that category slug. Senders do not report those products.
+    3. At-least-once. The same event can arrive more than once; deduplicate by eventId / message_id if re-reading twice
+       matters to you. The connector drops repeated notifications for at least 7 days, but a publish can still repeat
+       after a crash.
+    4. No order guarantee. Events are published in the order received, but do not rely on it; compare occurredAt with
+       what you already hold if you need to drop stale events.
+    5. Start with a full read. Bind your queue first, then read the full catalog; events that arrive during the read are
+       then waiting in your queue.
+    6. Not every change produces an event. Changes the shop side cannot see (direct database writes, prices that start or
+       end by date) arrive only through a later reconciliation feature; an occasional full read remains a valid safety
+       net.
+
+    Declare your own durable queue (a quorum queue is recommended) and bind it to the exchange with product.*,
+    category.* or #. Events published while your queue does not exist are not kept for you.
+
+    Versioning: within v1, only additive changes (new optional body fields, new routing keys for new entity types).
+    Ignore unknown fields and routing keys you did not bind. A breaking change uses a new exchange, catalog.events.v2.
+defaultContentType: application/json
+servers:
+  environment:
+    host: rabbitmq:5672
+    protocol: amqp
+    protocolVersion: 0-9-1
+    description: The broker inside the compose environment (published on localhost by the development override).
+channels:
+  catalogEvents:
+    address: catalog.events.v1
+    description: Durable topic exchange declared by the connector. The routing key is <entityType>.<change>.
+    messages:
+      productChanged:
+        $ref: '#/components/messages/productChanged'
+      productDeleted:
+        $ref: '#/components/messages/productDeleted'
+      categoryChanged:
+        $ref: '#/components/messages/categoryChanged'
+      categoryDeleted:
+        $ref: '#/components/messages/categoryDeleted'
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: catalog.events.v1
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: 0.3.0
+operations:
+  product.changed:
+    action: receive
+    bindings:
+      $ref: '#/components/operationBindings/publish'
+    channel:
+      $ref: '#/channels/catalogEvents'
+    summary: A product was added or changed. Routing key product.changed, type catalog.product.changed.
+    messages:
+      - $ref: '#/channels/catalogEvents/messages/productChanged'
+  product.deleted:
+    action: receive
+    bindings:
+      $ref: '#/components/operationBindings/publish'
+    channel:
+      $ref: '#/channels/catalogEvents'
+    summary: A product was deleted. Routing key product.deleted, type catalog.product.deleted.
+    messages:
+      - $ref: '#/channels/catalogEvents/messages/productDeleted'
+  category.changed:
+    action: receive
+    bindings:
+      $ref: '#/components/operationBindings/publish'
+    channel:
+      $ref: '#/channels/catalogEvents'
+    summary: A category was added or changed. Routing key category.changed, type catalog.category.changed.
+    messages:
+      - $ref: '#/channels/catalogEvents/messages/categoryChanged'
+  category.deleted:
+    action: receive
+    bindings:
+      $ref: '#/components/operationBindings/publish'
+    channel:
+      $ref: '#/channels/catalogEvents'
+    summary: A category was deleted. Routing key category.deleted, type catalog.category.deleted.
+    messages:
+      - $ref: '#/channels/catalogEvents/messages/categoryDeleted'
+components:
+  messages:
+    productChanged:
+      name: catalog.product.changed
+      payload:
+        $ref: './catalog-event.v1.schema.json'
+      bindings:
+        $ref: '#/components/messageBindings/event'
+    productDeleted:
+      name: catalog.product.deleted
+      payload:
+        $ref: './catalog-event.v1.schema.json'
+      bindings:
+        $ref: '#/components/messageBindings/event'
+    categoryChanged:
+      name: catalog.category.changed
+      payload:
+        $ref: './catalog-event.v1.schema.json'
+      bindings:
+        $ref: '#/components/messageBindings/event'
+    categoryDeleted:
+      name: catalog.category.deleted
+      payload:
+        $ref: './catalog-event.v1.schema.json'
+      bindings:
+        $ref: '#/components/messageBindings/event'
+  messageBindings:
+    event:
+      amqp:
+        contentEncoding: utf-8
+        messageType: catalog.<entityType>.<change> (the AMQP type property); message_id is the eventId, timestamp is receivedAt in seconds
+        bindingVersion: 0.3.0
+  operationBindings:
+    publish:
+      amqp:
+        deliveryMode: 2
+        mandatory: false
+        timestamp: true
+        bindingVersion: 0.3.0

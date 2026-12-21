@@ -157,8 +157,7 @@ public sealed class Connector : IDisposable
         while (true)
         {
             var health = await HealthAsync();
-            // A connector that does not report its event store yet cannot be waited for this way.
-            if (health.Value is { EventStore: null or "ok" })
+            if (health.Value?.EventStore == "ok")
             {
                 return;
             }

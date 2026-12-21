@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/vadimkholodilo/internet-shop-manager-ai-assistant/blob/master/contracts/catalog-event.v1.schema.json",
+  "title": "CatalogEvent",
+  "description": "The body of a message on exchange catalog.events.v1: an entity of the catalog changed or was deleted. Identifiers only; re-read the entity through the connector. See contracts/catalog-events.v1.asyncapi.yaml and docs/connector/events.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "entityType", "entityId", "change", "occurredAt", "receivedAt"],
+  "properties": {
+    "eventId": {
+      "description": "The sender's id of the notification; also the AMQP message_id. Deduplicate by it.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "entityType": {
+      "description": "What kind of entity changed.",
+      "enum": ["product", "category"]
+    },
+    "entityId": {
+      "description": "The SKU of a product or the slug of a category, exactly as the connector's catalog reads use it.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 255
+    },
+    "change": {
+      "description": "changed (also for a new entity) or deleted.",
+      "enum": ["changed", "deleted"]
+    },
+    "occurredAt": {
+      "description": "When the change happened at the sender, in UTC.",
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    },
+    "receivedAt": {
+      "description": "When the connector stored the notification, in UTC.",
+      "type": "string",
+      "format": "date-time",
+      "pattern": "Z$"
+    }
+  }
+}

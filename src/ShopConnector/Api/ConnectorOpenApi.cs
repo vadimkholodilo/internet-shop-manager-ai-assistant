@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.OpenApi;
+using System.Text.Json.Nodes;
 using Microsoft.OpenApi;
+using ShopConnector.Api.Contract;
 
 namespace ShopConnector.Api;
 
@@ -28,6 +30,32 @@ internal static class ConnectorOpenApi
                 Scheme = "bearer",
                 Description = "The connector's API key (CONNECTOR_API_KEY).",
             };
+            return Task.CompletedTask;
+        });
+
+        // The request types are nullable only so the connector can name a missing field itself; the contract states the rules.
+        options.AddSchemaTransformer((schema, context, _) =>
+        {
+            if (context.JsonTypeInfo.Type == typeof(ChangeNotification) && schema.Properties is { } fields)
+            {
+                fields["eventId"] = Text(100, "The sender's id of this notification, unique within the batch; an id already stored is a repeat.");
+                fields["entityType"] = OneOf("What changed.", "product", "category");
+                fields["entityId"] = Text(255, "The product's SKU or the category's slug.");
+                fields["change"] = OneOf("changed (also for a new entity) or deleted.", "changed", "deleted");
+                fields["occurredAt"] = new OpenApiSchema
+                {
+                    Type = JsonSchemaType.String,
+                    Format = "date-time",
+                    Description = "When the change happened, with Z or an offset (a time without a zone is refused).",
+                };
+            }
+            else if (context.JsonTypeInfo.Type == typeof(ChangeBatch) && schema.Properties?["events"] is OpenApiSchema events)
+            {
+                events.Type = JsonSchemaType.Array;
+                events.MinItems = 1;
+                events.MaxItems = 100;
+                events.Description = "1 to 100 notifications, validated together: any problem refuses the whole batch.";
+            }
             return Task.CompletedTask;
         });
 
@@ -63,4 +91,10 @@ internal static class ConnectorOpenApi
             return Task.CompletedTask;
         });
     }
+
+    private static OpenApiSchema Text(int maxLength, string description) =>
+        new() { Type = JsonSchemaType.String, MinLength = 1, MaxLength = maxLength, Description = description };
+
+    private static OpenApiSchema OneOf(string description, params string[] values) =>
+        new() { Type = JsonSchemaType.String, Enum = [.. values.Select(value => (JsonNode)JsonValue.Create(value))], Description = description };
 }

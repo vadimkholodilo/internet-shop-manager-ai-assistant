@@ -65,6 +65,7 @@ internal static class ApiServices
         var v1 = app.MapGroup(ApiVersion.V1);
         HealthEndpoints.Map(v1);
         CatalogEndpoints.Map(v1);
+        EventEndpoints.Map(v1);
         return app;
     }
 }

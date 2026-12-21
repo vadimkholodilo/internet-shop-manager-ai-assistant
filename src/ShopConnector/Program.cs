@@ -33,7 +33,7 @@ builder.Services.AddSingleton(services =>
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddConnectorApplication();
 builder.Services.AddConnectorPersistence(services => services.GetRequiredService<ConnectorOptions>().EventStoreConnectionString);
-builder.Services.AddConnectorMessaging();
+builder.Services.AddConnectorMessaging(services => services.GetRequiredService<ConnectorOptions>().BrokerUrl);
 builder.Services.AddConnectorWorker();
 builder.Services.AddConnectorApi(services => services.GetRequiredService<ConnectorOptions>().Keys);
 

@@ -11,7 +11,7 @@
         "tags": [
           "Health"
         ],
-        "summary": "The connector\u0027s status and whether the shop answers. Always 200 while the connector runs.",
+        "summary": "The connector\u0027s status and whether the shop, the event store and the broker can be used. Always 200 while the connector runs.",
         "operationId": "Health",
         "responses": {
           "200": {
@@ -25,6 +25,83 @@
             }
           }
         }
+      }
+    },
+    "/v1/events": {
+      "post": {
+        "tags": [
+          "Events"
+        ],
+        "summary": "Report that catalog entities changed or were deleted; they are stored and published to consumers.",
+        "description": "Identifiers only: consumers re-read the entities. Repeating a batch is safe: event ids already stored count as repeats. On 503, retry the same batch after Retry-After. Needs a key with scope events:write.",
+        "operationId": "PostEvents",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeBatchResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
       }
     },
     "/v1/categories": {
@@ -258,10 +335,93 @@
           }
         }
       },
+      "ChangeBatch": {
+        "required": [
+          "events"
+        ],
+        "type": "object",
+        "properties": {
+          "events": {
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangeNotification"
+            },
+            "description": "1 to 100 notifications, validated together: any problem refuses the whole batch."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChangeBatchResult": {
+        "required": [
+          "stored",
+          "repeats"
+        ],
+        "type": "object",
+        "properties": {
+          "stored": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "repeats": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ChangeNotification": {
+        "required": [
+          "eventId",
+          "entityType",
+          "entityId",
+          "change",
+          "occurredAt"
+        ],
+        "type": "object",
+        "properties": {
+          "eventId": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string",
+            "description": "The sender\u0027s id of this notification, unique within the batch; an id already stored is a repeat."
+          },
+          "entityType": {
+            "enum": [
+              "product",
+              "category"
+            ],
+            "type": "string",
+            "description": "What changed."
+          },
+          "entityId": {
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string",
+            "description": "The product\u0027s SKU or the category\u0027s slug."
+          },
+          "change": {
+            "enum": [
+              "changed",
+              "deleted"
+            ],
+            "type": "string",
+            "description": "changed (also for a new entity) or deleted."
+          },
+          "occurredAt": {
+            "type": "string",
+            "description": "When the change happened, with Z or an offset (a time without a zone is refused).",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
       "Health": {
         "required": [
           "status",
-          "shop"
+          "shop",
+          "eventStore",
+          "broker"
         ],
         "type": "object",
         "properties": {
@@ -269,6 +429,12 @@
             "type": "string"
           },
           "shop": {
+            "type": "string"
+          },
+          "eventStore": {
+            "type": "string"
+          },
+          "broker": {
             "type": "string"
           }
         }
@@ -482,6 +648,9 @@
   "tags": [
     {
       "name": "Health"
+    },
+    {
+      "name": "Events"
     },
     {
       "name": "Catalog"

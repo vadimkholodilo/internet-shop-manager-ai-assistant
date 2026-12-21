@@ -97,6 +97,9 @@ public abstract class ShopTest(ShopStack stack) : IDisposable
 
     // ------------------------------------------------------------------------------- catalog events (spec 005)
 
+    /// <summary>The shared connector called with the shop-side sender's key (scope events:write only).</summary>
+    protected Connector Sender => field ??= Track(Connector.As(Connector.EventsKey));
+
     /// <summary>A consumer of the shared broker, to bind test queues.</summary>
     protected EventBroker Broker => new(stack.BrokerUrl);
 
@@ -142,6 +145,12 @@ public abstract class ShopTest(ShopStack stack) : IDisposable
         return connector;
     }
 
+    private T Track<T>(T disposable) where T : IDisposable
+    {
+        disposables.Add(disposable);
+        return disposable;
+    }
+
     /// <summary>Stops a connector started by <see cref="StartInstanceAsync"/>, as a restart would.</summary>
     protected void Stop(Connector connector)
     {
@@ -159,6 +168,17 @@ public abstract class ShopTest(ShopStack stack) : IDisposable
     protected async Task<IReadOnlyList<string>> StoredEventIdsAsync(IEnumerable<string> eventIds, string? database = null) =>
         await stack.ExecuteConnectorSqlAsync(
             "SELECT event_id FROM outbox_events WHERE event_id = ANY(@ids) ORDER BY event_id", database, ("ids", eventIds.ToArray()));
+
+    /// <summary>Polls until the condition holds, failing after <paramref name="timeout"/>.</summary>
+    protected static async Task WaitUntilAsync(Func<Task<bool>> condition, TimeSpan timeout, string? what = null)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (!await condition())
+        {
+            Assert.True(DateTime.UtcNow < deadline, $"Not in time: {what ?? "the condition was not met"}.");
+            await Task.Delay(100);
+        }
+    }
 
     public void Dispose()
     {

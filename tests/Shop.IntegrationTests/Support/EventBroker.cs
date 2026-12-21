@@ -80,31 +80,48 @@ public sealed class EventBroker(Uri url)
 /// <summary>A test's queue on the broker. Disposing it deletes a durable queue and closes an exclusive one.</summary>
 public sealed class TestQueue(Uri url, string name, IConnection? connection, IChannel? channel) : IAsyncDisposable
 {
-    /// <summary>Waits until <paramref name="count"/> events arrived, then returns them in the order received.</summary>
-    public async Task<IReadOnlyList<ReceivedEvent>> ReceiveAsync(int count, TimeSpan? timeout = null)
+    /// <summary>
+    /// Waits until every one of these events arrived and returns them in the order received, with any repeat of them
+    /// that arrived meanwhile. Other events (from earlier tests on the shared broker) are skipped.
+    /// </summary>
+    public async Task<IReadOnlyList<ReceivedEvent>> ReceiveAsync(IEnumerable<string> eventIds, TimeSpan? timeout = null)
     {
+        var expected = eventIds.ToHashSet(StringComparer.Ordinal);
         var received = new List<ReceivedEvent>();
         var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(5));
-        while (received.Count < count)
+        while (!expected.SetEquals(received.Select(e => e.EventId!)))
         {
             var next = await TryTakeAsync();
             if (next is not null)
             {
-                received.Add(next);
+                if (expected.Contains(next.EventId ?? ""))
+                {
+                    received.Add(next);
+                }
                 continue;
             }
-            Assert.True(DateTime.UtcNow < deadline, $"Received {received.Count} of {count} events in time: {string.Join(", ", received.Select(e => e.EventId))}");
+            Assert.True(DateTime.UtcNow < deadline,
+                $"Received {received.Select(e => e.EventId).Distinct().Count()} of {expected.Count} events in time.");
             await Task.Delay(50);
         }
         return received;
     }
 
-    /// <summary>Waits <paramref name="wait"/> and fails if any event arrived.</summary>
-    public async Task AssertNothingMoreAsync(TimeSpan? wait = null)
+    /// <summary>Waits <paramref name="wait"/> and fails if any of these events arrived (again) meanwhile.</summary>
+    public async Task AssertNoneOfAsync(IEnumerable<string> eventIds, TimeSpan? wait = null)
     {
-        await Task.Delay(wait ?? TimeSpan.FromSeconds(1));
-        var extra = await TryTakeAsync();
-        Assert.True(extra is null, $"An unexpected event arrived: {extra?.Body.ToJsonString()}");
+        var unexpected = eventIds.ToHashSet(StringComparer.Ordinal);
+        var deadline = DateTime.UtcNow + (wait ?? TimeSpan.FromSeconds(1));
+        while (DateTime.UtcNow < deadline)
+        {
+            var next = await TryTakeAsync();
+            if (next is null)
+            {
+                await Task.Delay(50);
+                continue;
+            }
+            Assert.False(unexpected.Contains(next.EventId ?? ""), $"An unexpected event arrived: {next.Body.ToJsonString()}");
+        }
     }
 
     /// <summary>How many events wait in the queue now.</summary>

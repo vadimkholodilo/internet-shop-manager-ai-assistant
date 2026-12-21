@@ -14,5 +14,9 @@ internal static class ApplicationServices
         .AddSingleton<GetProduct>()
         .AddSingleton<CheckShop>()
         // Scoped: they use the outbox, whose database context lives for one request or one run of a worker.
-        .AddScoped<PrepareEventStore>();
+        .AddScoped<PrepareEventStore>()
+        .AddScoped<AcceptCatalogChanges>()
+        .AddScoped<PublishPendingChanges>()
+        .AddScoped<CheckEventStore>()
+        .AddSingleton<CheckBroker>();
 }
