@@ -2,8 +2,12 @@ using ShopClient;
 using ShopConnector.Api;
 using ShopConnector.Application;
 using ShopConnector.Hosting;
+using ShopConnector.Messaging;
+using ShopConnector.Persistence;
+using ShopConnector.Worker;
 
-// The composition root: settings, the shop (from the shared library), the use cases and the HTTP adapter.
+// The composition root: settings, the shop (from the shared library), the use cases, the database and the broker, the
+// HTTP adapter and the background workers.
 // See docs/architecture.md for the layers and the rules between them.
 
 // The container health check runs the binary itself: the runtime image has no curl (research R9).
@@ -25,12 +29,18 @@ builder.Services.AddSingleton(services =>
     return ShopClientFactory.CreateCatalogReadingClient(options.ShopType, options.Shop, services.GetRequiredService<ILoggerFactory>().CreateLogger("ShopClient"));
 });
 
+// Received, published and clean-up times; the clean-up test replaces it with a fake clock (research R11).
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddConnectorApplication();
-builder.Services.AddConnectorApi(services => services.GetRequiredService<ConnectorOptions>().ConnectorApiKey);
+builder.Services.AddConnectorPersistence(services => services.GetRequiredService<ConnectorOptions>().EventStoreConnectionString);
+builder.Services.AddConnectorMessaging();
+builder.Services.AddConnectorWorker();
+builder.Services.AddConnectorApi(services => services.GetRequiredService<ConnectorOptions>().Keys);
 
 var app = builder.Build();
 
 // Bad configuration stops start-up here, with a message naming the variable, instead of failing every request later.
+_ = app.Services.GetRequiredService<ConnectorOptions>();
 _ = app.Services.GetRequiredService<ICatalogReadingClient>();
 
 app.MapConnectorApi();

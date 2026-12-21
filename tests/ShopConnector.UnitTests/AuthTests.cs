@@ -35,8 +35,6 @@ public sealed class AuthTests : UnitTest
         Assert.Equal(HttpStatusCode.OK, (await Connector.GetAsync(path, key: null)).Status);
 
     [Theory]
-    [InlineData("CONNECTOR_API_KEY", null)]
-    [InlineData("CONNECTOR_API_KEY", " ")]
     [InlineData("SHOP_READ_API_KEY", null)]
     [InlineData("SHOP_READ_API_KEY", "")]
     [InlineData("SHOP_URL", null)]

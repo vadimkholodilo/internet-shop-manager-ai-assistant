@@ -28,11 +28,11 @@ internal sealed class ConnectorDbContext(DbContextOptions<ConnectorDbContext> op
         outbox.Property(e => e.ReceivedAt).HasColumnName("received_at");
         outbox.Property(e => e.PublishedAt).HasColumnName("published_at");
 
-        outbox.HasIndex(e => e.Sequence).IsUnique().HasDatabaseName("ux_outbox_events_sequence");
+        outbox.HasIndex(e => e.Sequence, "ux_outbox_events_sequence").IsUnique();
         // The publisher's query: pending rows in order.
-        outbox.HasIndex(e => e.Sequence).HasDatabaseName("ix_outbox_events_pending").HasFilter("published_at IS NULL");
+        outbox.HasIndex(e => e.Sequence, "ix_outbox_events_pending").HasFilter("published_at IS NULL");
         // The clean-up's query: published rows by age.
-        outbox.HasIndex(e => e.PublishedAt).HasDatabaseName("ix_outbox_events_published_at").HasFilter("published_at IS NOT NULL");
+        outbox.HasIndex(e => e.PublishedAt, "ix_outbox_events_published_at").HasFilter("published_at IS NOT NULL");
     }
 
     // Lower-case words in the table, the same as on the wire; explicit switches instead of Enum.Parse keep them fixed.

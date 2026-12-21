@@ -14,6 +14,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Applied at start-up by EventStoreSetupService (research R4); regenerate with UPDATE_SCHEMA=1 (SchemaScriptTests). -->
+    <EmbeddedResource Include="Persistence\Schema\schema.sql" LogicalName="ShopConnector.Persistence.Schema.schema.sql" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\ShopClient\ShopClient.csproj" />
   </ItemGroup>
 

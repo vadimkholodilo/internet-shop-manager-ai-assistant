@@ -11,6 +11,6 @@ public sealed class ConnectorHealthTests(ShopStack shop) : ShopTest(shop)
         var health = await Connector.HealthAsync();
 
         Assert.Equal(HttpStatusCode.OK, health.Status);
-        Assert.Equal(new ConnectorHealth("ok", "ok"), health.Value);
+        Assert.Equal(("ok", "ok"), (health.Value!.Status, health.Value.Shop));
     }
 }

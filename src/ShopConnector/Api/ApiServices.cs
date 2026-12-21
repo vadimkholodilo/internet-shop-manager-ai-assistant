@@ -8,8 +8,8 @@ namespace ShopConnector.Api;
 /// <summary>The HTTP adapter: JSON, problem documents, the API key, OpenAPI, and the /v1 endpoints.</summary>
 internal static class ApiServices
 {
-    /// <param name="connectorApiKey">The key consumers send as a bearer token, resolved when the scheme is first used.</param>
-    public static IServiceCollection AddConnectorApi(this IServiceCollection services, Func<IServiceProvider, string> connectorApiKey)
+    /// <param name="keys">The keys clients send as bearer tokens, resolved when the scheme is first used.</param>
+    public static IServiceCollection AddConnectorApi(this IServiceCollection services, Func<IServiceProvider, IReadOnlyList<ConnectorKey>> keys)
     {
         services.ConfigureHttpJsonOptions(options =>
         {
@@ -24,10 +24,17 @@ internal static class ApiServices
         services.AddAuthentication(ApiKeyAuthenticationHandler.SchemeName)
             .AddScheme<ApiKeyAuthenticationOptions, ApiKeyAuthenticationHandler>(ApiKeyAuthenticationHandler.SchemeName, configureOptions: null);
         services.AddOptions<ApiKeyAuthenticationOptions>(ApiKeyAuthenticationHandler.SchemeName)
-            .Configure<IServiceProvider>((authentication, provider) => authentication.ApiKey = connectorApiKey(provider));
-        // Secure by default: every endpoint needs the key unless it opts out with AllowAnonymous.
-        services.AddAuthorizationBuilder()
+            .Configure<IServiceProvider>((authentication, provider) => authentication.SetKeys(keys(provider)));
+        // One policy per scope, named after it; secure by default: every endpoint needs a key unless it opts out with AllowAnonymous.
+        var authorization = services.AddAuthorizationBuilder()
             .SetFallbackPolicy(new AuthorizationPolicyBuilder(ApiKeyAuthenticationHandler.SchemeName).RequireAuthenticatedUser().Build());
+        foreach (var scope in Scopes.All)
+        {
+            authorization.AddPolicy(scope, policy => policy
+                .AddAuthenticationSchemes(ApiKeyAuthenticationHandler.SchemeName)
+                .RequireAuthenticatedUser()
+                .RequireClaim(ApiKeyAuthenticationHandler.ScopeClaim, scope));
+        }
 
         services.AddOpenApi(ConnectorOpenApi.Configure);
         return services;
@@ -37,6 +44,21 @@ internal static class ApiServices
     {
         app.UseExceptionHandler();
         app.UseAuthentication();
+        // The key's name on every later log line of the request (the key itself is never logged).
+        app.Use(async (context, next) =>
+        {
+            var client = context.User.Identity?.IsAuthenticated == true ? context.User.Identity.Name : null;
+            if (client is null)
+            {
+                await next(context);
+                return;
+            }
+            var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("ShopConnector.Api");
+            using (logger.BeginScope(new Dictionary<string, object> { ["Client"] = client }))
+            {
+                await next(context);
+            }
+        });
         app.UseAuthorization();
 
         app.MapOpenApi().AllowAnonymous();

@@ -21,13 +21,19 @@ public sealed class ArchitectureTests : UnitTest
             typeof(ConnectorOptions).Assembly,
             typeof(ICatalogReadingClient).Assembly,
             .. typeof(ConnectorOptions).Assembly.GetReferencedAssemblies()
-                .Where(name => name.Name?.StartsWith("Microsoft.AspNetCore", StringComparison.Ordinal) == true)
+                .Where(name => name.Name is { } assembly && (assembly.StartsWith("Microsoft.AspNetCore", StringComparison.Ordinal)
+                    || assembly.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal)
+                    || assembly.StartsWith("Npgsql", StringComparison.Ordinal)
+                    || assembly.StartsWith("RabbitMQ.Client", StringComparison.Ordinal)))
                 .Select(System.Reflection.Assembly.Load),
         ])
         .Build();
 
     private static GivenTypesConjunction Layer(string name) =>
         Types().That().ResideInNamespaceMatching($@"^ShopConnector\.{name}(\..+)?$");
+
+    private static GivenTypesConjunction Namespace(string pattern) =>
+        Types().That().ResideInNamespaceMatching($@"^{pattern}(\..+)?$");
 
     // The library keeps its shop-neutral types in ShopClient and each shop's code in a namespace below it.
     private static IObjectProvider<IType> ShopSpecific =>
@@ -58,5 +64,33 @@ public sealed class ArchitectureTests : UnitTest
     public void TheConnectorNeverTakesTheClientThatWrites() =>
         Types().That().ResideInNamespaceMatching(@"^ShopConnector(\..+)?$").Should()
             .NotDependOnAny(Types().That().Are(typeof(ICatalogLoadingClient)))
+            .Check(Layers);
+
+    [Fact]
+    public void UseCasesKnowNeitherTheDatabaseNorTheBroker() =>
+        Layer("Application").Should()
+            .NotDependOnAny(Namespace(@"Microsoft\.EntityFrameworkCore"))
+            .AndShould().NotDependOnAny(Namespace("Npgsql"))
+            .AndShould().NotDependOnAny(Namespace(@"RabbitMQ\.Client"))
+            .AndShould().NotDependOnAny(Layer("Persistence")).AndShould().NotDependOnAny(Layer("Messaging"))
+            .AndShould().NotDependOnAny(Layer("Worker"))
+            .Check(Layers);
+
+    [Fact]
+    public void InboundAdaptersReachStorageAndTheBrokerOnlyThroughUseCases() =>
+        Types().That().ResideInNamespaceMatching(@"^ShopConnector\.(Api|Worker)(\..+)?$").Should()
+            .NotDependOnAny(Layer("Persistence")).AndShould().NotDependOnAny(Layer("Messaging"))
+            .Check(Layers);
+
+    [Fact]
+    public void OutboundAdaptersKnowNoInboundAdapter() =>
+        Types().That().ResideInNamespaceMatching(@"^ShopConnector\.(Persistence|Messaging)(\..+)?$").Should()
+            .NotDependOnAny(Layer("Api")).AndShould().NotDependOnAny(Layer("Worker"))
+            .Check(Layers);
+
+    [Fact]
+    public void TheWorkerKnowsNoHttp() =>
+        Layer("Worker").Should()
+            .NotDependOnAny(Namespace(@"Microsoft\.AspNetCore"))
             .Check(Layers);
 }

@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using ShopClient;
@@ -14,8 +16,10 @@ public sealed record LoaderRun(long ExitCode, string Output, string Error);
 /// Tests share one shop, so each one creates its own categories and products with the unique names from this class.
 /// </summary>
 [Collection("shop")]
-public abstract class ShopTest(ShopStack stack)
+public abstract class ShopTest(ShopStack stack) : IDisposable
 {
+    private readonly List<IDisposable> disposables = [];
+
     protected CatalogApi Api => stack.Api;
 
     /// <summary>The connector in memory, reading the test shop with the read-only key.</summary>
@@ -90,6 +94,78 @@ public abstract class ShopTest(ShopStack stack)
     protected static string SampleImage => TestPhoto.Path;
 
     protected static TestCatalog NewCatalog() => new();
+
+    // ------------------------------------------------------------------------------- catalog events (spec 005)
+
+    /// <summary>A consumer of the shared broker, to bind test queues.</summary>
+    protected EventBroker Broker => new(stack.BrokerUrl);
+
+    /// <summary>A loopback address where nothing listens, for a shop, database or broker that is down.</summary>
+    protected static Uri UnreachableAddress(string scheme = "http")
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return new Uri($"{scheme}://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/");
+    }
+
+    /// <summary>A connection string to a database server that is down.</summary>
+    protected static string UnreachableDatabase() =>
+        ShopStack.ConnectorConnectionString("127.0.0.1", UnreachableAddress().Port, "connector");
+
+    /// <summary>An AMQP address where no broker listens.</summary>
+    protected static Uri UnreachableBroker() => UnreachableAddress("amqp");
+
+    /// <summary>The settings of the shared connector: this shop, the shared database and broker.</summary>
+    protected ConnectorSettings SharedSettings => stack.Connector.Settings;
+
+    /// <summary>
+    /// Starts another connector, disposed with the test. Unless settings name a database, it gets a new one of its own
+    /// (two connectors on one outbox would publish each other's events). It waits until its event store is ready unless
+    /// <paramref name="waitForEventStore"/> is false (a database that is meant to be down).
+    /// </summary>
+    protected async Task<Connector> StartInstanceAsync(
+        Uri? shopUrl = null, string? database = null, Uri? broker = null, TimeProvider? clock = null, bool waitForEventStore = true)
+    {
+        var settings = SharedSettings with
+        {
+            ShopUrl = shopUrl ?? SharedSettings.ShopUrl,
+            DbConnectionString = database ?? await stack.CreateConnectorDatabaseAsync(),
+            BrokerUrl = broker ?? SharedSettings.BrokerUrl,
+            Clock = clock,
+        };
+        var connector = new Connector(settings);
+        disposables.Add(connector);
+        if (waitForEventStore)
+        {
+            await connector.WaitUntilAcceptingEventsAsync();
+        }
+        return connector;
+    }
+
+    /// <summary>Stops a connector started by <see cref="StartInstanceAsync"/>, as a restart would.</summary>
+    protected void Stop(Connector connector)
+    {
+        disposables.Remove(connector);
+        connector.Dispose();
+    }
+
+    /// <summary>A new empty database on the shared server, owned by the connector's user.</summary>
+    protected Task<string> NewConnectorDatabaseAsync() => stack.CreateConnectorDatabaseAsync();
+
+    /// <summary>
+    /// Which of these event ids are stored in a connector's outbox (the shared one unless a connection string is given).
+    /// Only for "nothing was stored" and clean-up checks, which the API cannot show.
+    /// </summary>
+    protected async Task<IReadOnlyList<string>> StoredEventIdsAsync(IEnumerable<string> eventIds, string? database = null) =>
+        await stack.ExecuteConnectorSqlAsync(
+            "SELECT event_id FROM outbox_events WHERE event_id = ANY(@ids) ORDER BY event_id", database, ("ids", eventIds.ToArray()));
+
+    public void Dispose()
+    {
+        disposables.ForEach(d => d.Dispose());
+        disposables.Clear();
+        GC.SuppressFinalize(this);
+    }
 
     /// <summary>Runs the loader in this process against the test shop (or another address / key, to test failures).</summary>
     protected async Task<LoaderRun> RunLoaderAsync(TestCatalog catalog, string? apiKey = null, string? url = null, int waitSeconds = 60)

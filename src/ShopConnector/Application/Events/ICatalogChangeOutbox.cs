@@ -7,6 +7,12 @@ namespace ShopConnector.Application.Events;
 /// </summary>
 internal interface ICatalogChangeOutbox
 {
+    /// <summary>
+    /// Creates or updates the store's schema; safe to repeat. Until it has succeeded once, every other method except
+    /// <see cref="IsReachableAsync"/> throws <see cref="EventStoreUnavailableException"/>.
+    /// </summary>
+    Task PrepareAsync(CancellationToken cancellationToken = default);
+
     /// <summary>Stores the changes whose event ids are not stored yet, all or none.</summary>
     /// <returns>How many were stored now, and how many were already stored (repeats).</returns>
     Task<(int Stored, int Repeats)> AddNewAsync(IReadOnlyList<CatalogChange> changes, DateTimeOffset receivedAt, CancellationToken cancellationToken = default);
@@ -21,6 +27,6 @@ internal interface ICatalogChangeOutbox
     /// <returns>How many were deleted.</returns>
     Task<int> PurgePublishedBeforeAsync(DateTimeOffset cutoff, CancellationToken cancellationToken = default);
 
-    /// <summary>Whether the store answers now. Never throws for an unreachable store.</summary>
+    /// <summary>Whether the store can be used now: prepared and answering. Never throws for an unreachable store.</summary>
     Task<bool> IsReachableAsync(CancellationToken cancellationToken = default);
 }

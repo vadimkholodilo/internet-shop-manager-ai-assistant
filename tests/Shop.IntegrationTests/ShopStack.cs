@@ -2,6 +2,9 @@ using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using DotNet.Testcontainers.Images;
 using DotNet.Testcontainers.Networks;
+using Npgsql;
+using Testcontainers.PostgreSql;
+using Testcontainers.RabbitMq;
 
 namespace Shop.IntegrationTests;
 
@@ -10,6 +13,8 @@ namespace Shop.IntegrationTests;
 /// started with the same settings as the demo in docker-compose.yml. Nothing is mocked. The stack is shared
 /// by all tests in the "shop" collection, so tests use their own unique SKUs and category slugs and never
 /// depend on each other. The loader image (built with Native AOT) is built once and can be run as a container.
+/// The connector's PostgreSQL server (prepared by infra/postgres/setup.sh, as in compose) and RabbitMQ run next to the
+/// shop (spec 005, research R14).
 /// </summary>
 public sealed class ShopStack : IAsyncLifetime
 {
@@ -19,6 +24,19 @@ public sealed class ShopStack : IAsyncLifetime
     public const string ReadApiKey = "integration-test-read-api-key";
 
     private const string DbPassword = "integration-test-db-password";
+
+    /// <summary>The images compose runs; containers started on their own (<see cref="RestartableContainer"/>) use the same.</summary>
+    public const string PostgresImage = "postgres:17-alpine";
+
+    public const string RabbitMqImage = "rabbitmq:4-management-alpine";
+
+    public const string PostgresSuperuserPassword = "integration-test-postgres-password";
+
+    /// <summary>The password setup.sh gives the connector's database user.</summary>
+    public const string ConnectorDbPassword = "integration-test-connector-db-password";
+
+    private PostgreSqlContainer? postgres;
+    private RabbitMqContainer? rabbitMq;
 
     private INetwork? network;
     private IContainer? db;
@@ -34,8 +52,14 @@ public sealed class ShopStack : IAsyncLifetime
     /// <summary>The catalog API with the test shop's key.</summary>
     public CatalogApi Api { get; private set; } = null!;
 
-    /// <summary>The connector, on Kestrel, reading this shop with the read-only key.</summary>
+    /// <summary>The connector, on Kestrel, reading this shop with the read-only key, on database connector and this broker.</summary>
     public Connector Connector { get; private set; } = null!;
+
+    /// <summary>The connector user's connection string to its database, "connector".</summary>
+    public string ConnectorDbConnectionString { get; private set; } = null!;
+
+    /// <summary>The broker's AMQP address, with credentials.</summary>
+    public Uri BrokerUrl { get; private set; } = null!;
 
     public Storefront Storefront { get; private set; } = null!;
 
@@ -62,6 +86,9 @@ public sealed class ShopStack : IAsyncLifetime
         network = new NetworkBuilder().Build();
         await network.CreateAsync();
 
+        // Started now and awaited after the shop, which takes longest.
+        var eventInfrastructure = StartEventInfrastructureAsync();
+
         db = new ContainerBuilder("mariadb:11.4")
             .WithNetwork(network)
             .WithNetworkAliases("db")
@@ -87,11 +114,95 @@ public sealed class ShopStack : IAsyncLifetime
         await shop.StartAsync();
 
         ShopUrl = new Uri($"http://{shop.Hostname}:{shop.GetMappedPublicPort(80)}/");
+        await eventInfrastructure;
         Api = new CatalogApi(ShopUrl, ApiKey);
-        Connector = new Connector(ShopUrl, ReadApiKey);
+        Connector = new Connector(new ConnectorSettings(ShopUrl, ReadApiKey, ConnectorDbConnectionString, BrokerUrl));
+        await Connector.WaitUntilAcceptingEventsAsync();
         Storefront = new Storefront(ShopUrl);
 
         await WaitForStorefrontAsync();
+    }
+
+    private async Task StartEventInfrastructureAsync()
+    {
+        postgres = new PostgreSqlBuilder(PostgresImage)
+            .WithNetwork(network)
+            .WithNetworkAliases("postgres")
+            .WithPassword(PostgresSuperuserPassword)
+            .Build();
+        rabbitMq = new RabbitMqBuilder(RabbitMqImage)
+            .WithNetwork(network)
+            .WithNetworkAliases("rabbitmq")
+            .Build();
+        await Task.WhenAll(postgres.StartAsync(), rabbitMq.StartAsync());
+
+        await RunDatabaseSetupAsync(postgres);
+        ConnectorDbConnectionString = ConnectorConnectionString(postgres.Hostname, postgres.GetMappedPublicPort(PostgreSqlBuilder.PostgreSqlPort), "connector");
+        BrokerUrl = new Uri(rabbitMq.GetConnectionString());
+    }
+
+    /// <summary>Runs infra/postgres/setup.sh in a PostgreSQL container exactly as compose does, and fails the test if it fails.</summary>
+    public static async Task<ExecResult> RunDatabaseSetupAsync(IContainer container, IReadOnlyDictionary<string, string>? environment = null)
+    {
+        await container.CopyAsync(await File.ReadAllBytesAsync(Path.Combine(Repository.Root, "infra", "postgres", "setup.sh")), "/setup/setup.sh");
+        var variables = new Dictionary<string, string>
+        {
+            ["PGHOST"] = "127.0.0.1",
+            ["PGUSER"] = "postgres",
+            ["PGPASSWORD"] = PostgresSuperuserPassword,
+            ["CONNECTOR_DB_PASSWORD"] = ConnectorDbPassword,
+        };
+        foreach (var (name, value) in environment ?? new Dictionary<string, string>())
+        {
+            variables[name] = value;
+        }
+
+        var result = await container.ExecAsync(["env", .. variables.Select(v => $"{v.Key}={v.Value}"), "sh", "/setup/setup.sh"]);
+        Assert.True(result.ExitCode == 0, $"setup.sh failed ({result.ExitCode}): {result.Stderr}");
+        return result;
+    }
+
+    /// <summary>A connection string for the connector's database user.</summary>
+    public static string ConnectorConnectionString(string host, int port, string database, string user = "connector", string password = ConnectorDbPassword) =>
+        new NpgsqlConnectionStringBuilder { Host = host, Port = port, Database = database, Username = user, Password = password }.ConnectionString;
+
+    /// <summary>
+    /// A new, empty database owned by the connector's user on the shared server. Every extra connector instance gets its
+    /// own, so only one publisher ever reads a given outbox (spec Assumptions: one instance).
+    /// </summary>
+    public async Task<string> CreateConnectorDatabaseAsync()
+    {
+        var name = "connector_" + Guid.NewGuid().ToString("N");
+        await using (var connection = new NpgsqlConnection(postgres!.GetConnectionString()))
+        {
+            await connection.OpenAsync();
+            await using var command = new NpgsqlCommand($"CREATE DATABASE \"{name}\" OWNER connector", connection);
+            await command.ExecuteNonQueryAsync();
+        }
+        return ConnectorConnectionString(postgres.Hostname, postgres.GetMappedPublicPort(PostgreSqlBuilder.PostgreSqlPort), name);
+    }
+
+    /// <summary>
+    /// Runs a query in a connector database (the shared one unless another connection string is given) and returns the
+    /// first column of each row. For preparing data and for "nothing was stored" checks; results are checked through the
+    /// connector's API and the broker wherever they can be.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> ExecuteConnectorSqlAsync(string sql, string? connectionString = null, params (string Name, object Value)[] parameters)
+    {
+        await using var connection = new NpgsqlConnection(connectionString ?? ConnectorDbConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(sql, connection);
+        foreach (var (name, value) in parameters)
+        {
+            command.Parameters.AddWithValue(name, value);
+        }
+        await using var reader = await command.ExecuteReaderAsync();
+        var values = new List<string>();
+        while (await reader.ReadAsync())
+        {
+            values.Add(reader.IsDBNull(0) ? "" : Convert.ToString(reader.GetValue(0), System.Globalization.CultureInfo.InvariantCulture)!);
+        }
+        return values;
     }
 
     /// <summary>
@@ -159,6 +270,8 @@ public sealed class ShopStack : IAsyncLifetime
         Connector?.Dispose();
         Storefront?.Dispose();
         if (shop is not null) { await shop.DisposeAsync(); }
+        if (postgres is not null) { await postgres.DisposeAsync(); }
+        if (rabbitMq is not null) { await rabbitMq.DisposeAsync(); }
         if (db is not null) { await db.DisposeAsync(); }
         if (network is not null) { await network.DisposeAsync(); }
     }

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
+using ShopConnector.Api.Authentication;
 using ShopConnector.Api.Contract;
 using ShopConnector.Application.Catalog;
 
@@ -11,7 +12,7 @@ internal static class CatalogEndpoints
 {
     public static void Map(RouteGroupBuilder v1)
     {
-        var catalog = v1.MapGroup("").WithTags("Catalog");
+        var catalog = v1.MapGroup("").WithTags("Catalog").RequireAuthorization(Scopes.CatalogRead);
 
         catalog.MapGet("/categories", ListCategoriesAsync)
             .WithName("ListCategories")
