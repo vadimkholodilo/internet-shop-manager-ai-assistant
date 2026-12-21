@@ -72,6 +72,10 @@ jobs:
       - name: PHP syntax check
         run: tools/lint-php.sh
 
+      # The database server's setup script runs on every `docker compose up` (spec 005); shellcheck ships with the runner.
+      - name: Shell lint
+        run: shellcheck infra/postgres/setup.sh
+
       # Only when a Dockerfile, a compose file or the linter configuration changed. The linters are downloaded at a
       # pinned version and checked against a checksum, so a changed release fails the step.
       - name: Install Docker linters

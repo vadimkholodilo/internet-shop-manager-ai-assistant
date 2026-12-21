@@ -54,20 +54,34 @@ services:
     command: ["--file", "/data/sample-catalog.json", "--images-dir", "/data/images", "--url", "http://shop"]
     restart: "no"
 
-  # Shop-neutral, read-only access to the catalog for the other services (spec 004). Reachable only on this compose
-  # network as http://connector:8080; the development override also publishes it on localhost.
+  # Shop-neutral access to the catalog for the other services (spec 004), and the inbound path for catalog change
+  # notifications (spec 005). Reachable only on this compose network as http://connector:8080; the development override
+  # also publishes it on localhost.
   connector:
     build:
       context: .
       dockerfile: src/ShopConnector/Dockerfile
+    # Start order only: once running, the connector tolerates the database or the broker being down (FR-013).
     depends_on:
       shop:
+        condition: service_healthy
+      postgres-setup:
+        condition: service_completed_successfully
+      rabbitmq:
         condition: service_healthy
     environment:
       SHOP_URL: http://shop
       # Only the read-only key: the connector can never change the catalog (research R13).
       SHOP_READ_API_KEY: ${SHOP_READ_API_KEY:-local-demo-read-api-key-change-me}
-      CONNECTOR_API_KEY: ${CONNECTOR_API_KEY:-local-demo-connector-key-change-me}
+      # API keys with scopes (spec 005 research R9): the services read the catalog, the shop side reports changes.
+      CONNECTOR_KEYS__0__NAME: services
+      CONNECTOR_KEYS__0__KEY: ${CONNECTOR_API_KEY:-local-demo-connector-key-change-me}
+      CONNECTOR_KEYS__0__SCOPES: catalog:read
+      CONNECTOR_KEYS__1__NAME: shop
+      CONNECTOR_KEYS__1__KEY: ${CONNECTOR_EVENTS_KEY:-local-demo-connector-events-key-change-me}
+      CONNECTOR_KEYS__1__SCOPES: events:write
+      CONNECTOR_DB_CONNECTION_STRING: Host=postgres;Database=connector;Username=connector;Password=${CONNECTOR_DB_PASSWORD:-local-demo-connector-db-password-change-me}
+      CONNECTOR_BROKER_URL: amqp://${RABBITMQ_USER:-connector}:${RABBITMQ_PASSWORD:-local-demo-rabbitmq-password-change-me}@rabbitmq:5672/
     healthcheck:
       test: ["CMD", "/app/shop-connector", "healthcheck"]
       interval: 5s
@@ -76,7 +90,56 @@ services:
       start_period: 5s
     restart: unless-stopped
 
+  # One PostgreSQL server for the project's services, one database and user each (spec 005 research R2, docs/database.md).
+  # The shop keeps MariaDB.
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-demo-postgres-password-change-me}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  # Runs on every `up`: creates each service's database and user if missing, never drops anything (infra/postgres/setup.sh).
+  postgres-setup:
+    image: postgres:17-alpine
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:-local-demo-postgres-password-change-me}
+      CONNECTOR_DB_PASSWORD: ${CONNECTOR_DB_PASSWORD:-local-demo-connector-db-password-change-me}
+    volumes:
+      - ./infra/postgres/setup.sh:/setup/setup.sh:ro
+    entrypoint: ["sh", "/setup/setup.sh"]
+    restart: "no"
+
+  # The broker that carries catalog events to consumers (exchange catalog.events.v1, docs/connector/events.md).
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-connector}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-local-demo-rabbitmq-password-change-me}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+      start_period: 10s
+    restart: unless-stopped
+
 volumes:
   db-data:
   shop-state:
   shop-images:
+  postgres-data:
+  rabbitmq-data:

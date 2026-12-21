@@ -1,9 +1,10 @@
-# Development override: also expose the database and the connector on the local machine (localhost only) so the
-# loader and later services can run and be debugged outside containers.
+# Development override: also expose the shop's database, the connector, the connector's PostgreSQL server and RabbitMQ
+# (AMQP and the management page, http://localhost:15672) on the local machine (localhost only), so the loader and later
+# services can run and be debugged outside containers.
 #
 #   docker-compose -f docker-compose.yml -f docker-compose.dev.yml up -d
 #
-# The default configuration does not depend on this file and never publishes the database or connector port.
+# The default configuration does not depend on this file and never publishes these ports.
 services:
   db:
     ports:
@@ -12,3 +13,12 @@ services:
   connector:
     ports:
       - "127.0.0.1:${CONNECTOR_PORT:-8081}:8080"
+
+  postgres:
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+
+  rabbitmq:
+    ports:
+      - "127.0.0.1:${RABBITMQ_PORT:-5672}:5672"
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"

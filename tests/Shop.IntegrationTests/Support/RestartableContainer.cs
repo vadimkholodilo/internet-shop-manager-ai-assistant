@@ -97,6 +97,9 @@ public sealed class RestartableContainer : IAsyncDisposable
 
     public Task StopAsync() => container.StopAsync();
 
+    /// <summary>Runs infra/postgres/setup.sh again in a database container, with extra environment (for a database).</summary>
+    public Task RunSetupAsync(IReadOnlyDictionary<string, string> environment) => ShopStack.RunDatabaseSetupAsync(container, environment);
+
     // Bind to port 0, read the port the system chose, release it: free for the container a moment later.
     private static int ReservePort()
     {
