@@ -85,7 +85,10 @@ here.
   them (`dotnet ef migrations script --idempotent`) into `src/ShopConnector/Persistence/Schema/schema.sql`, embedded in
   the binary. At start-up, a hosted service (`EventStoreSetupService`) runs the script with `ExecuteSqlRawAsync`; until
   it has succeeded, accepting events answers `event-store-unavailable` and the publisher waits. It retries with backoff
-  (1, 2, 5, then every 5 s), so a database that comes up late is prepared without a restart (FR-013).
+  (1, 2, 5, then every 5 s), so a database that comes up late is prepared without a restart (FR-013). If the table is
+  found missing later (`42P01`: the database was recreated or the table dropped under a running connector), the store
+  is marked unprepared and the same service prepares it again; because the idempotent script decides from
+  `__EFMigrationsHistory`, a history left without its table is cleared first.
 - **Drift check**: a unit test (no database) fails if the model has changes without a migration
   (`HasPendingModelChanges`) or if the committed script differs from the one generated from the migrations
   (`IMigrator.GenerateScript` with the idempotent option); run with `UPDATE_SCHEMA=1` it rewrites the script, like the
@@ -114,6 +117,10 @@ here.
   true)`, so `BasicPublishAsync` completes when the broker confirms and throws on a negative confirm); after the batch,
   or at the first failure, mark the confirmed ones published with one `ExecuteUpdateAsync`. When nothing is pending, it
   waits 500 ms; after a broker failure, it backs off 1, 2, then 5 s. A failure stops the batch so the order is kept.
+  A negative confirm from a reachable broker (a consumer queue with `x-overflow: reject-publish` that is full) is not an
+  outage: the connection is kept, and the event is retried with the same back-off, but after 5 refusals in a row
+  (about 13 s) it is marked done without being published and logged as an error, so it cannot hold up every later
+  event. This is the one documented exception to at-least-once (`docs/connector/events.md`, consumer rule 6).
 - **Rationale**: polling every 500 ms is one indexed query on a partial index and meets SC-003 (2 s) without an
   in-process signal; the 5 s back-off cap meets SC-005 (30 s). Marking after the confirm gives at-least-once: a crash
   between confirm and mark repeats those events, which the contract allows.

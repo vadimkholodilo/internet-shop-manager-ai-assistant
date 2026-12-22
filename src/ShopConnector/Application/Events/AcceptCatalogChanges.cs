@@ -26,8 +26,9 @@ internal sealed class AcceptCatalogChanges(ICatalogChangeOutbox outbox, TimeProv
 
     /// <summary>
     /// Every problem with the batch by the shared rules: 1 to 100 changes, event ids of 1 to 100 characters and distinct
-    /// (the later of two is named), entity ids of 1 to 255 characters. A null entry is a change the adapter could not
-    /// read (it reports why); it still counts for the size and the positions.
+    /// (the later of two is named), entity ids of 1 to 255 characters, neither with control characters or unpaired
+    /// surrogates. A null entry is a change the adapter could not read (it reports why); it still counts for the size and
+    /// the positions.
     /// </summary>
     public static IReadOnlyList<ChangeError> Validate(IReadOnlyList<CatalogChange?> changes)
     {
@@ -49,6 +50,10 @@ internal sealed class AcceptCatalogChanges(ICatalogChangeOutbox outbox, TimeProv
             {
                 errors.Add(new ChangeError(index, "eventId", $"Must be 1 to {MaxEventIdLength} characters."));
             }
+            else if (!IsStorableText(change.EventId))
+            {
+                errors.Add(new ChangeError(index, "eventId", ForbiddenCharacters));
+            }
             else if (!seen.Add(change.EventId))
             {
                 errors.Add(new ChangeError(index, "eventId", "Repeats an earlier event id of this batch."));
@@ -58,7 +63,36 @@ internal sealed class AcceptCatalogChanges(ICatalogChangeOutbox outbox, TimeProv
             {
                 errors.Add(new ChangeError(index, "entityId", $"Must be 1 to {MaxEntityIdLength} characters."));
             }
+            else if (!IsStorableText(change.EntityId))
+            {
+                errors.Add(new ChangeError(index, "entityId", ForbiddenCharacters));
+            }
         }
         return errors;
+    }
+
+    private const string ForbiddenCharacters = "Must not contain control characters or invalid Unicode.";
+
+    // Ids are stored as text and logged: control characters (NUL above all, which PostgreSQL refuses) and unpaired
+    // surrogates (not encodable as UTF-8) would fail on every retry, so they are refused here.
+    private static bool IsStorableText(string text)
+    {
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (char.IsControl(c))
+            {
+                return false;
+            }
+            if (char.IsHighSurrogate(c) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+            {
+                i++;
+            }
+            else if (char.IsSurrogate(c))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 }

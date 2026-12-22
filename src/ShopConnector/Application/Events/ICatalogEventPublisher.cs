@@ -4,7 +4,8 @@ namespace ShopConnector.Application.Events;
 internal interface ICatalogEventPublisher
 {
     /// <summary>Publishes one change and completes only after the broker confirmed it.</summary>
-    /// <exception cref="EventBrokerUnavailableException">The broker is unreachable, refused the event or did not confirm it.</exception>
+    /// <exception cref="EventBrokerUnavailableException">The broker is unreachable or did not confirm the event.</exception>
+    /// <exception cref="EventRejectedException">The broker is reachable but refused this event.</exception>
     Task PublishAsync(PendingChange change, CancellationToken cancellationToken = default);
 
     /// <summary>Whether a connection to the broker can be used now. Never throws for an unreachable broker.</summary>

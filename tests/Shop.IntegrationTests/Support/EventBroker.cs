@@ -69,6 +69,21 @@ public sealed class EventBroker(Uri url)
         return new TestQueue(url, name, null, null);
     }
 
+    /// <summary>
+    /// A queue that refuses every event (maximum length 0, overflow reject-publish), bound with "#": the broker answers
+    /// each publish with a negative confirm while it stays reachable. Gone when the test ends.
+    /// </summary>
+    public async Task<TestQueue> CreateRefusingQueueAsync()
+    {
+        var connection = await ConnectAsync(url);
+        var channel = await connection.CreateChannelAsync();
+        await DeclareExchangeAsync(channel);
+        var queue = await channel.QueueDeclareAsync("", durable: false, exclusive: true, autoDelete: true,
+            arguments: new Dictionary<string, object?> { ["x-max-length"] = 0, ["x-overflow"] = "reject-publish" });
+        await channel.QueueBindAsync(queue.QueueName, Exchange, "#");
+        return new TestQueue(url, queue.QueueName, connection, channel);
+    }
+
     // The same settings as the connector's declaration, so whichever comes first creates it and the other agrees.
     private static Task DeclareExchangeAsync(IChannel channel) =>
         channel.ExchangeDeclareAsync(Exchange, ExchangeType.Topic, durable: true, autoDelete: false);

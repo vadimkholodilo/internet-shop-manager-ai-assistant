@@ -8,4 +8,7 @@ internal sealed class PrepareEventStore(ICatalogChangeOutbox outbox)
 {
     /// <exception cref="EventStoreUnavailableException">The store cannot be reached or prepared now.</exception>
     public Task HandleAsync(CancellationToken cancellationToken = default) => outbox.PrepareAsync(cancellationToken);
+
+    /// <summary>Completes when the store needs preparing again (its schema was lost while the connector ran).</summary>
+    public Task WaitUntilNeededAsync(CancellationToken cancellationToken = default) => outbox.WaitUntilUnpreparedAsync(cancellationToken);
 }

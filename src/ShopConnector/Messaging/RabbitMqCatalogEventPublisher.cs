@@ -1,4 +1,5 @@
 using RabbitMQ.Client;
+using RabbitMQ.Client.Exceptions;
 using ShopConnector.Application.Events;
 
 namespace ShopConnector.Messaging;
@@ -14,6 +15,10 @@ internal sealed class RabbitMqCatalogEventPublisher(Uri brokerUrl, ILogger<Rabbi
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan ConfirmTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan ReachableTimeout = TimeSpan.FromSeconds(2);
+
+    // A connection whose broker stopped answering without closing it is noticed after about two missed heartbeats, so
+    // health reports the broker unavailable within seconds instead of the default minute or two.
+    private static readonly TimeSpan Heartbeat = TimeSpan.FromSeconds(5);
 
     private readonly SemaphoreSlim gate = new(1, 1);
     private IConnection? connection;
@@ -38,6 +43,11 @@ internal sealed class RabbitMqCatalogEventPublisher(Uri brokerUrl, ILogger<Rabbi
             // With confirmation tracking, this completes when the broker confirmed and throws when it refused.
             await open.BasicPublishAsync(CatalogEventRouting.Exchange, CatalogEventRouting.RoutingKey(change.Change), mandatory: false,
                 properties, CatalogEventMessage.From(change).ToUtf8Json(), limit.Token);
+        }
+        catch (PublishException e) when (!e.IsReturn && !cancellationToken.IsCancellationRequested)
+        {
+            // A negative confirm: the broker is fine and the channel stays usable; only this event was refused.
+            throw new EventRejectedException($"The broker refused event {change.Change.EventId}.", e);
         }
         catch (Exception e) when (!cancellationToken.IsCancellationRequested)
         {
@@ -84,6 +94,7 @@ internal sealed class RabbitMqCatalogEventPublisher(Uri brokerUrl, ILogger<Rabbi
         {
             Uri = brokerUrl,
             RequestedConnectionTimeout = ConnectTimeout,
+            RequestedHeartbeat = Heartbeat,
             AutomaticRecoveryEnabled = false,
             TopologyRecoveryEnabled = false,
             ClientProvidedName = "shop-connector",

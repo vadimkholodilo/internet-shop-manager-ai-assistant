@@ -33,6 +33,7 @@ internal static partial class EventEndpoints
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
+            .Produces(StatusCodes.Status413PayloadTooLarge)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
     private static async Task<IResult> PostAsync(HttpContext context, AcceptCatalogChanges acceptChanges, CancellationToken cancellationToken)
@@ -50,6 +51,16 @@ internal static partial class EventEndpoints
         {
             // Not sent as JSON.
             return Problems.InvalidRequest(Errors([new ChangeError(null, null, "Send the batch as application/json.")]));
+        }
+        catch (BadHttpRequestException e) when (e.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            // Over the body limit: the server limit's plain answer, as the contract says (no problem body guaranteed).
+            return TypedResults.StatusCode(StatusCodes.Status413PayloadTooLarge);
+        }
+        catch (BadHttpRequestException)
+        {
+            // The body ended early or broke off.
+            return Problems.InvalidRequest(Errors([new ChangeError(null, null, "The body could not be read completely.")]));
         }
 
         var (changes, errors) = Parse(batch);
@@ -136,12 +147,21 @@ internal static partial class EventEndpoints
     {
         const string message = "Must be an ISO 8601 timestamp with \"Z\" or an offset, for example 2026-12-20T10:15:00+03:00.";
         if (text is not null && WithZone().IsMatch(text)
-            && DateTimeOffset.TryParseExact(text, "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
+            && DateTimeOffset.TryParseExact(Normalized(text), "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
         {
             return time.ToUniversalTime();
         }
         errors.Add(new ChangeError(index, "occurredAt", text is null ? "Required." : message));
         return default;
+    }
+
+    // RFC 3339 allows a lower-case "t" and "z" and any number of fraction digits; .NET parses only "T", "Z" and up to
+    // 7 digits (100 ns), so the text is upper-cased and the fraction cut to 7 digits first.
+    private static string Normalized(string text)
+    {
+        var upper = text.ToUpperInvariant();
+        var fraction = LongFraction().Match(upper);
+        return fraction.Success ? upper.Remove(fraction.Index + 8, fraction.Length - 8) : upper;
     }
 
     private static string BodyProblem(JsonException e) =>
@@ -162,4 +182,8 @@ internal static partial class EventEndpoints
 
     [GeneratedRegex(@"(Z|z|[+-]\d{2}:\d{2})$")]
     private static partial Regex WithZone();
+
+    // The seconds' fraction when it has more than 7 digits, with its dot.
+    [GeneratedRegex(@"\.\d{8,}(?=(Z|[+-]\d{2}:\d{2})$)")]
+    private static partial Regex LongFraction();
 }

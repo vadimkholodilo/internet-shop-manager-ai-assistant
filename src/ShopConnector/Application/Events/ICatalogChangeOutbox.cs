@@ -13,6 +13,12 @@ internal interface ICatalogChangeOutbox
     /// </summary>
     Task PrepareAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Completes when the store is not prepared: at once before <see cref="PrepareAsync"/> has succeeded, otherwise when
+    /// its schema is found missing (the database was recreated), so it can be prepared again.
+    /// </summary>
+    Task WaitUntilUnpreparedAsync(CancellationToken cancellationToken = default);
+
     /// <summary>Stores the changes whose event ids are not stored yet, all or none.</summary>
     /// <returns>How many were stored now, and how many were already stored (repeats).</returns>
     Task<(int Stored, int Repeats)> AddNewAsync(IReadOnlyList<CatalogChange> changes, DateTimeOffset receivedAt, CancellationToken cancellationToken = default);

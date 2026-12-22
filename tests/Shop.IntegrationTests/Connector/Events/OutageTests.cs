@@ -70,4 +70,36 @@ public sealed class OutageTests(ShopStack shop) : ShopTest(shop)
         await WaitUntilAsync(async () => (await connector.PostEventsAsync(changes)).Status == HttpStatusCode.Accepted,
             TimeSpan.FromSeconds(15), "the same connector accepting the batch once its database is up");
     }
+
+    [Fact]
+    public async Task ADatabaseRecreatedUnderARunningConnectorIsPreparedAgainWithoutARestart()
+    {
+        var database = await NewConnectorDatabaseAsync();
+        var connector = await StartInstanceAsync(database: database);
+        Assert.Equal(HttpStatusCode.Accepted, (await connector.PostEventsAsync([TestChange.New()])).Status);
+
+        // What a reset volume and a new run of postgres-setup leave: the database without the connector's tables.
+        await Stack.ExecuteConnectorSqlAsync("DROP TABLE outbox_events; DROP TABLE \"__EFMigrationsHistory\"", database);
+
+        TestChange[] changes = [TestChange.New()];
+        await WaitUntilAsync(async () => (await connector.PostEventsAsync(changes)).Status == HttpStatusCode.Accepted,
+            TimeSpan.FromSeconds(15), "the same connector accepting a batch again");
+        Assert.Equal("ok", (await connector.HealthAsync()).Value!.EventStore);
+    }
+
+    [Fact]
+    public async Task ADroppedTableWhoseMigrationIsStillRecordedIsCreatedAgain()
+    {
+        var database = await NewConnectorDatabaseAsync();
+        var connector = await StartInstanceAsync(database: database);
+        Assert.Equal(HttpStatusCode.Accepted, (await connector.PostEventsAsync([TestChange.New()])).Status);
+
+        // An operator drops the table or restores part of a dump: the migration history still says it exists.
+        await Stack.ExecuteConnectorSqlAsync("DROP TABLE outbox_events", database);
+
+        TestChange[] changes = [TestChange.New()];
+        await WaitUntilAsync(async () => (await connector.PostEventsAsync(changes)).Status == HttpStatusCode.Accepted,
+            TimeSpan.FromSeconds(15), "the same connector accepting a batch again");
+        Assert.Equal("ok", (await connector.HealthAsync()).Value!.EventStore);
+    }
 }

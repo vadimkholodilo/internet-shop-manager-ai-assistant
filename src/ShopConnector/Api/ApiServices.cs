@@ -42,7 +42,8 @@ internal static class ApiServices
 
     public static WebApplication MapConnectorApi(this WebApplication app)
     {
-        app.UseExceptionHandler();
+        // Authentication first, then the key's name as a log scope, then the exception handler: the handler's log lines
+        // and the problem's log entry are written inside the scope, so failed requests name their client too.
         app.UseAuthentication();
         // The key's name on every later log line of the request (the key itself is never logged).
         app.Use(async (context, next) =>
@@ -59,6 +60,7 @@ internal static class ApiServices
                 await next(context);
             }
         });
+        app.UseExceptionHandler();
         app.UseAuthorization();
 
         app.MapOpenApi().AllowAnonymous();

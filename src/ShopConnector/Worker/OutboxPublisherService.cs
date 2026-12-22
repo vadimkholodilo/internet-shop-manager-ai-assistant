@@ -71,7 +71,7 @@ internal sealed class OutboxPublisherService(IServiceScopeFactory scopes, TimePr
                 failures = 0;
                 delay = published == PublishPendingChanges.BatchSize ? TimeSpan.Zero : IdleDelay;
             }
-            catch (Exception e) when (e is EventBrokerUnavailableException or EventStoreUnavailableException)
+            catch (Exception e) when (e is EventBrokerUnavailableException or EventStoreUnavailableException or EventRejectedException)
             {
                 delay = BackOff[Math.Min(failures, BackOff.Length - 1)];
                 failures++;

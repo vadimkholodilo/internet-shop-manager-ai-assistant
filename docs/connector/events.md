@@ -33,17 +33,18 @@ curl -s -X POST $C/v1/events -H "Authorization: Bearer $EVENTS_KEY" -H "Content-
 
 | Field | Rule |
 |---|---|
-| `eventId` | 1–100 characters, unique within the batch; your id of this notification |
+| `eventId` | 1–100 characters without control characters, unique within the batch; your id of this notification |
 | `entityType` | `product` or `category` |
-| `entityId` | 1–255 characters: the product's SKU or the category's slug, as the catalog reads use them |
+| `entityId` | 1–255 characters without control characters: the product's SKU or the category's slug, as the catalog reads use them |
 | `change` | `changed` (also for a new entity) or `deleted` |
-| `occurredAt` | ISO 8601 with `Z` or an offset; a time without a zone is refused |
+| `occurredAt` | RFC 3339 / ISO 8601 with `Z` or an offset; a time without a zone is refused; kept to 100 ns |
 
 - **202** `{"stored", "repeats"}`: `stored` notifications will be published; `repeats` had an event id that is already
   stored and are dropped. `stored + repeats` is the batch size.
 - **400** [`invalid-request`](errors/invalid-request.md): the whole batch is refused and nothing is stored; `errors`
   names every problem by position (`events[3].entityId`), or `events` for the count, or `body` for unreadable JSON.
 - **401** / **403** [`forbidden`](errors/forbidden.md): no key, or a key without `events:write`.
+- **413**: the body is over 256 KB (the server's limit; no problem document). Send fewer notifications per batch.
 - **503** [`event-store-unavailable`](errors/event-store-unavailable.md): nothing was stored. Keep the batch and send
   **the same batch** again after `Retry-After`.
 
@@ -56,6 +57,8 @@ Rules for senders:
 - **A changed SKU or slug** is two notifications: `deleted` for the old id and `changed` for the new one.
 - **A category change** is reported for the category only. Do not report its products; consumers re-read them.
 - A broker outage never reaches you: notifications wait in the connector until it is back.
+- If the connector's database is recreated while it runs, it prepares the database again by itself; until then you get
+  503 and retry as above.
 
 ## For consumers
 
@@ -85,7 +88,11 @@ Rules for consumers:
    what you hold if you need to drop stale events.
 5. **Start with a full read.** Bind your queue first, then read the full catalog; events that arrive meanwhile wait in
    your queue.
-6. **Not every change produces an event.** Changes the shop side cannot see arrive only through a later reconciliation;
+6. **Do not let your queue refuse events.** If your queue has a length limit with `x-overflow: reject-publish`, the
+   broker refuses events while it is full. The connector retries a refused event for about 13 seconds, then skips it
+   (logged as an error) so other consumers are not held up; your queue misses that event. Prefer no limit, or
+   `drop-head`, and an occasional full read.
+7. **Not every change produces an event.** Changes the shop side cannot see arrive only through a later reconciliation;
    an occasional full read stays a valid safety net.
 
 A minimal consumer in Python with [`aio-pika`](https://aio-pika.readthedocs.io/):
@@ -114,7 +121,8 @@ asyncio.run(main())
 ## Guarantees
 
 - A 202 means the notifications are stored durably; each is published at least once, also across broker outages and
-  connector restarts.
+  connector restarts. The one exception: an event the broker itself refuses five times in a row (a consumer's full
+  queue set to refuse, see rule 6) is skipped and logged as an error.
 - Repeated notifications are dropped for at least 7 days after publishing; after that an id is unknown again.
 - Publishing follows the order received; delivery order is not guaranteed.
 - The connector never calls the shop on this path, and catalog reads never depend on the database or the broker.

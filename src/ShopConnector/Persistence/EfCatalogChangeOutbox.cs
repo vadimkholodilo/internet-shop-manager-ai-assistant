@@ -13,14 +13,31 @@ internal sealed class EfCatalogChangeOutbox(ConnectorDbContext db, EventStoreRea
     : ICatalogChangeOutbox
 {
     private const string UniqueViolation = "23505";
+    private const string UndefinedTable = "42P01";
+
+    // SQLSTATE class 22: the statement's data was refused. Repeating it fails the same way, so it is a bug, not an outage.
+    private const string DataExceptionClass = "22";
 
     /// <summary>How many times a batch is stored again after a concurrent request stored some of the same ids.</summary>
     private const int MaxAttempts = 3;
 
     private static readonly TimeSpan ReachableTimeout = TimeSpan.FromSeconds(2);
 
+    // The generated script decides what to create from the migration history, not from the tables that exist. When the
+    // table is gone but the history is not (the table dropped, a partial restore), the history is cleared first, or the
+    // script would create nothing and the store would be lost again at the next query.
+    private const string ForgetLostSchema = """
+        DO $$
+        BEGIN
+            IF to_regclass('outbox_events') IS NULL AND to_regclass('"__EFMigrationsHistory"') IS NOT NULL THEN
+                DELETE FROM "__EFMigrationsHistory";
+            END IF;
+        END $$;
+        """;
+
     public Task PrepareAsync(CancellationToken cancellationToken = default) => GuardAsync(async () =>
     {
+        await db.Database.ExecuteSqlRawAsync(ForgetLostSchema, cancellationToken);
         await db.Database.ExecuteSqlRawAsync(SchemaScript.Text.Value, cancellationToken);
         readiness.MarkPrepared();
         return true;
@@ -71,7 +88,10 @@ internal sealed class EfCatalogChangeOutbox(ConnectorDbContext db, EventStoreRea
             .Where(e => e.PublishedAt != null && e.PublishedAt < cutoff)
             .ExecuteDeleteAsync(cancellationToken));
 
-    // Usable means prepared too: until then the store refuses changes, so it is reported unavailable.
+    public Task WaitUntilUnpreparedAsync(CancellationToken cancellationToken = default) => readiness.WhenLostAsync(cancellationToken);
+
+    // Usable means prepared too: until then the store refuses changes, so it is reported unavailable. The table is
+    // queried, not only connected to, so a database recreated under the connector is noticed here as well.
     public async Task<bool> IsReachableAsync(CancellationToken cancellationToken = default)
     {
         if (!readiness.IsPrepared)
@@ -83,10 +103,12 @@ internal sealed class EfCatalogChangeOutbox(ConnectorDbContext db, EventStoreRea
         limit.CancelAfter(ReachableTimeout);
         try
         {
-            return await db.Database.CanConnectAsync(limit.Token);
+            await db.OutboxEvents.AsNoTracking().AnyAsync(limit.Token);
+            return true;
         }
-        catch (Exception e) when (!cancellationToken.IsCancellationRequested && IsStoreFailure(e))
+        catch (Exception e) when (!cancellationToken.IsCancellationRequested && (e is OperationCanceledException || IsStoreFailure(e)))
         {
+            NoticeLostSchema(e);
             return false;
         }
     }
@@ -106,7 +128,8 @@ internal sealed class EfCatalogChangeOutbox(ConnectorDbContext db, EventStoreRea
             EntityType = change.EntityType,
             EntityId = change.EntityId,
             Change = change.Change,
-            OccurredAt = change.OccurredAt,
+            // UTC: Npgsql writes only offset zero to timestamptz.
+            OccurredAt = change.OccurredAt.ToUniversalTime(),
             ReceivedAt = receivedAt.ToUniversalTime(),
         }).ToList();
         // One row at a time: EF orders the rows of one SaveChanges by key, and the sequence must follow the batch's order.
@@ -134,15 +157,32 @@ internal sealed class EfCatalogChangeOutbox(ConnectorDbContext db, EventStoreRea
         {
             db.ChangeTracker.Clear();
             logger.LogWarning("The event store failed: {Reason}", e.GetBaseException().Message);
+            NoticeLostSchema(e);
             throw new EventStoreUnavailableException("The event store cannot be used now.", e);
         }
     }
 
+    // The table is gone (the database was recreated under the connector): the store is unprepared again, which wakes
+    // the set-up to apply the schema, so the connector recovers by itself (FR-013).
+    private void NoticeLostSchema(Exception e)
+    {
+        if (e.GetBaseException() is PostgresException { SqlState: UndefinedTable } && readiness.MarkLost())
+        {
+            logger.LogWarning("The event store lost its schema; it is prepared again");
+        }
+    }
+
     // Unreachable, timed out, broken connection, or a failed statement: a store failure, never a bug to report as 500.
-    private static bool IsStoreFailure(Exception e) =>
-        e is NpgsqlException or TimeoutException or DbUpdateException
-        || (e is InvalidOperationException && e.InnerException is NpgsqlException or TimeoutException)
-        || (e is OperationCanceledException && e.InnerException is TimeoutException);
+    // Except a statement whose data PostgreSQL refused, which would fail the same way on every retry.
+    private static bool IsStoreFailure(Exception e) => e switch
+    {
+        PostgresException postgres => !postgres.SqlState.StartsWith(DataExceptionClass, StringComparison.Ordinal),
+        NpgsqlException or TimeoutException => true,
+        // Wrappers are judged by what they wrap, so a refused statement stays a bug however EF reports it.
+        DbUpdateException or InvalidOperationException => e.InnerException is { } inner && IsStoreFailure(inner),
+        OperationCanceledException => e.InnerException is TimeoutException,
+        _ => false,
+    };
 
     private static class SchemaScript
     {

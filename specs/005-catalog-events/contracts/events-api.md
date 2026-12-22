@@ -38,7 +38,7 @@ Answers:
 | `400 invalid-request` | not JSON, unknown property, 0 or more than 100 events, duplicate `eventId` in the batch, any invalid field | `errors` keyed `events[i].field`, `events` or `body`; nothing stored |
 | `401 unauthorized` | no or unknown key | |
 | `403 forbidden` | key without `events:write` | `scope: "events:write"` |
-| `413` | body over 256 KB | (server limit, no problem body guaranteed) |
+| `413` | body over 256 KB | (server limit, no problem body) |
 | `503 event-store-unavailable` | database unreachable, slower than the limit, or not yet prepared | `Retry-After: 5`; nothing confirmed, retry the same batch |
 
 Repeating a batch is always safe: already stored event ids count as `repeats`.

@@ -19,5 +19,6 @@ internal static class ApplicationServices
         .AddScoped<PublishPendingChanges>()
         .AddScoped<PurgePublishedChanges>()
         .AddScoped<CheckEventStore>()
-        .AddSingleton<CheckBroker>();
+        .AddSingleton<CheckBroker>()
+        .AddSingleton<EventRejections>();
 }

@@ -22,6 +22,11 @@ public sealed class EventValidationTests : UnitTest
         { Batch(Notification(entityId: Missing)), Field.EntityId },
         { Batch(Notification(entityId: "")), Field.EntityId },
         { Batch(Notification(entityId: Long256)), Field.EntityId },
+        // Text PostgreSQL refuses or UTF-8 cannot carry would fail on every retry, so it is refused up front.
+        { Batch(Notification(eventId: "ut-\u0000-nul")), Field.EventId },
+        { Batch(Notification(eventId: "ut-\u001b-escape")), Field.EventId },
+        { Batch(Notification(entityId: "SKU-\u0000")), Field.EntityId },
+        { Batch(Notification(entityId: "SKU-\n-1")), Field.EntityId },
         { Batch(Notification(change: Missing)), Field.Change },
         { Batch(Notification(change: "created")), Field.Change },
         { Batch(Notification(occurredAt: Missing)), Field.OccurredAt },
@@ -59,6 +64,9 @@ public sealed class EventValidationTests : UnitTest
         Batch(WithUnknownProperty(Notification())),
         "{\"events\": [",
         "null",
+        // An unpaired surrogate (written as a JSON escape: .NET cannot serialize one) is not valid JSON text.
+        Batch(Notification(entityId: "SKU-LONE")).Replace("SKU-LONE", "SKU-\\ud800", StringComparison.Ordinal),
+        Batch(Notification(entityId: "SKU-LONE")).Replace("SKU-LONE", "\\udc00-SKU", StringComparison.Ordinal),
     };
 
     [Theory]
@@ -77,6 +85,11 @@ public sealed class EventValidationTests : UnitTest
         Batch(Notification(eventId: new string('e', 100), entityId: new string('s', 255))),
         Batch([.. Enumerable.Range(0, 100).Select(_ => Notification())]),
         Batch(Notification(occurredAt: "1990-01-01T00:00:00Z"), Notification(occurredAt: "2090-12-31T23:59:59.9999999-12:00")),
+        // RFC 3339 also allows a lower-case "t" and "z" and more than 7 fraction digits.
+        Batch(Notification(occurredAt: "2026-12-20T10:15:00z"), Notification(occurredAt: "2026-12-20T10:15:00.123456789+03:00")),
+        Batch(Notification(occurredAt: "2026-12-20t10:15:00z")),
+        // A pair of surrogates (a character outside the BMP) is ordinary text.
+        Batch(Notification(entityId: "SKU-\ud83d\ude00")),
     };
 
     [Theory]

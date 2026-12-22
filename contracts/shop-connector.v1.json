@@ -86,6 +86,9 @@
               }
             }
           },
+          "413": {
+            "description": "Payload Too Large"
+          },
           "503": {
             "description": "Service Unavailable",
             "content": {
